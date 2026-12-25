@@ -1,8 +1,11 @@
+import hashlib
+
 import numpy as np
 import pytest
 
 from physlaw.allocator import favor
-from physlaw.families import FAMILIES
+from physlaw.expr import to_text
+from physlaw.families import FAMILIES, family_operators
 from physlaw.portfolio import Portfolio
 from physlaw.tasks import HARD_LAWS, make_data
 
@@ -91,3 +94,25 @@ def test_populations_share_the_penalty_schedule():
     assert len({q.progress for q in p.populations}) == 1
     # Nine of ten rounds, plus at most one unfinished candidate per population.
     assert 0.9 <= p.populations[0].progress <= 0.9 + 5 * 210 / 10_000
+
+
+def test_default_portfolio_is_unchanged():
+    p = run()
+    text = repr([(t, to_text(i.expr)) for t, i in p.history]) + repr(p.log)
+    assert hashlib.sha256(text.encode()).hexdigest()[:16] == "aec8e275d1512d2c"
+
+
+def test_own_operators_reach_each_population():
+    p = Portfolio(DATA, 1000, 0, uniform, own_operators=True)
+    for q in p.populations:
+        assert q._operators == family_operators(q.family)
+
+
+def test_own_operator_arms_start_from_the_same_trees():
+    a = Portfolio(DATA, 50_000, 0, uniform, own_operators=True)
+    b = Portfolio(DATA, 50_000, 0, first, own_operators=True)
+    for x, y in zip(a.populations, b.populations):
+        x.advance(3000)
+        y.advance(4000)
+        assert len(x.individuals) >= 10
+        assert [i.expr for i in x.individuals[:10]] == [i.expr for i in y.individuals[:10]]

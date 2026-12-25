@@ -6,7 +6,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from physlaw.allocator import split
-from physlaw.families import FAMILIES, FamilyPopulation, in_family
+from physlaw.expr import ARITY
+from physlaw.families import FAMILIES, FamilyPopulation, family_operators, in_family
 from physlaw.fitness import BudgetExhausted, Counter
 from physlaw.population import Individual, SearchConfig
 from physlaw.tasks import Data
@@ -36,6 +37,7 @@ class Portfolio:
         rounds: int = 10,
         population_size: int = 100,
         reinject: int = 3,
+        own_operators: bool = False,
     ):
         self.counter = Counter(budget)
         self.best: Individual | None = None
@@ -47,6 +49,7 @@ class Portfolio:
                 data,
                 self.counter,
                 np.random.default_rng([seed, 1, i]),
+                operators=family_operators(family) if own_operators else tuple(ARITY),
                 search=SearchConfig(population_size=population_size),
             )
             for i, family in enumerate(FAMILIES)

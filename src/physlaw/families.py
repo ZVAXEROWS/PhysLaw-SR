@@ -2,10 +2,20 @@
 
 import numpy as np
 
-from physlaw.expr import Node, X, const, node, skeleton
+from physlaw.expr import ARITY, Node, X, const, node, skeleton
 from physlaw.population import CONSTANT_RANGE, Population, random_tree, replace, subtrees
 
 FAMILIES = ("exponential", "power", "logarithmic", "polynomial", "logistic")
+
+LIKELY, RARE = 10, 1  # the ratio from phase 2
+_ARITHMETIC = {"add", "sub", "mul", "div"}
+_SPECIAL = {
+    "exponential": {"exp"},
+    "power": {"pow"},
+    "logarithmic": {"log"},
+    "polynomial": set(),
+    "logistic": {"exp"},
+}
 
 
 def core(family: str, rng: np.random.Generator) -> Node:
@@ -41,6 +51,14 @@ def family_tree(
         e = replace(e, leaves[rng.integers(len(leaves))], core(family, rng))
         if e.size <= max_size:
             return e
+
+
+def family_operators(family: str) -> tuple[str, ...]:
+    """Operators repeated by weight. Foreign ones are rare but never removed."""
+    if family not in _SPECIAL:
+        raise ValueError(f"unknown family {family!r}")
+    likely = _ARITHMETIC | _SPECIAL[family]
+    return tuple(op for op in ARITY for _ in range(LIKELY if op in likely else RARE))
 
 
 def in_family(family: str, e: Node) -> bool:

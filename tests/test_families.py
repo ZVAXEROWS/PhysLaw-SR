@@ -1,10 +1,19 @@
+from collections import Counter as Counts
+
 import numpy as np
 import pytest
 
 from physlaw.expr import ARITY, X, const, node, skeleton
-from physlaw.families import FAMILIES, FamilyPopulation, core, family_tree, in_family
+from physlaw.families import (
+    FAMILIES,
+    FamilyPopulation,
+    core,
+    family_operators,
+    family_tree,
+    in_family,
+)
 from physlaw.fitness import Counter
-from physlaw.population import SearchConfig
+from physlaw.population import SearchConfig, subtrees
 from physlaw.tasks import HARD_LAWS, make_data
 
 LINE = node("add", node("mul", const(2.0), X), const(1.0))
@@ -78,3 +87,31 @@ def test_reinjection_waits_until_the_population_is_full():
 def test_unknown_family_is_rejected():
     with pytest.raises(ValueError):
         population("cubic")
+
+
+def test_family_operators():
+    own = {
+        "exponential": {"exp"},
+        "power": {"pow"},
+        "logarithmic": {"log"},
+        "polynomial": set(),
+        "logistic": {"exp"},
+    }
+    for family, special in own.items():
+        likely = {"add", "sub", "mul", "div"} | special
+        expected = {op: 10 if op in likely else 1 for op in ARITY}
+        assert Counts(family_operators(family)) == expected
+
+
+def test_unknown_family_has_no_operators():
+    with pytest.raises(ValueError):
+        family_operators("cubic")
+
+
+def test_own_operators_make_foreign_ones_rarer():
+    def exps(operators):
+        rng = np.random.default_rng(0)
+        trees = (family_tree("logarithmic", rng, operators, 30) for _ in range(500))
+        return sum(n.op == "exp" for e in trees for n in subtrees(e))
+
+    assert 0 < exps(family_operators("logarithmic")) < exps(tuple(ARITY)) / 3
