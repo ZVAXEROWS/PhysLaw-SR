@@ -93,3 +93,17 @@ def test_logistic_split_over_two_equal_exponentials():
 
     den = node("add", C(0.25), node("sub", part(9.0, -1.499999), part(4.0, -1.500001)))
     assert check("logistic", node("div", C(1.0), den))
+
+
+def test_logistic_as_sum_to_the_minus_one():
+    # Found by the search: (5 exp(-1.5 x) + 0.25) ** -1
+    total = node("add", node("div", C(5.0), node("exp", node("div", X, C(2 / 3)))), C(0.25))
+    assert check("logistic", node("pow", total, C(-1.0)))
+
+
+def test_logistic_raised_to_almost_one():
+    # Found by the search: (4 exp(x) / (exp(x) + 20 / exp(x) ** 0.5)) ** log(2.71828)
+    grow = node("exp", X)
+    den = node("add", grow, node("div", C(20.0), node("pow", grow, C(0.5))))
+    ratio = node("div", node("mul", C(4.0), grow), den)
+    assert check("logistic", node("pow", ratio, node("log", C(2.71828))))

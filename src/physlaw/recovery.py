@@ -34,7 +34,7 @@ def is_recovered(e: Node, law: Law, test: Split) -> bool:
     if not nmse(evaluate(e, test.x), test.y, scale) <= MAX_TEST_NMSE:
         return False
     x = sp.Symbol("x", real=True, positive=True if test.x.min() > 0 else None)
-    found, target = _to_sympy(e, x), _to_sympy(law.expr, x)
+    found, target = (_snap_exponents(_to_sympy(i, x)) for i in (e, law.expr))
     return any(
         _same(form(found, x, test.x), form(target, x, test.x))
         for form in (_normal, _normal_reciprocal)
@@ -55,7 +55,7 @@ def _normal(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
         lambda p: sp.exp(sp.expand(p.exp * sp.log(p.base))),
     )
     e = sp.expand(e)
-    e = e.replace(lambda p: p.is_Pow and p.exp.is_Float, _snap_exponent)
+    e = _snap_exponents(e)
     e = _merge_like_terms(sp.powsimp(sp.expand(e)))
     return _drop_negligible(e, x, points)
 
@@ -64,6 +64,11 @@ def _normal_reciprocal(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
     """Turns laws with a sum in the denominator, such as the logistic, into plain sums."""
     top, bottom = (_normal(part, x, points) for part in sp.fraction(sp.together(e)))
     return _normal(bottom / top, x, points)
+
+
+def _snap_exponents(e: sp.Expr) -> sp.Expr:
+    """SymPy only treats a power as a fraction or a polynomial if it is an exact integer."""
+    return e.replace(lambda p: p.is_Pow and p.exp.is_Float, _snap_exponent)
 
 
 def _snap_exponent(p: sp.Pow) -> sp.Expr:
