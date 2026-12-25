@@ -1,6 +1,6 @@
 # Side experiments: neural network and second derivatives
 
-Status: sketch, waiting for approval. Nothing here is built.
+Status: A was built and run on the branch `experiment-a-network` (not merged). The network did worse than raw data, so B is closed.
 
 Both ideas come from the project owner. They stay outside the main system, so they cannot affect the LLM allocator result. They reuse phase 1: same laws, data splits, recovery check and evaluation counter.
 
