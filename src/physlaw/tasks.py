@@ -1,6 +1,7 @@
 """Development laws and the data splits drawn from them."""
 
 from dataclasses import dataclass
+from functools import reduce
 
 import numpy as np
 
@@ -116,7 +117,97 @@ HARD_LAWS: dict[str, Law] = {
     )
 }
 
-LAWS: dict[str, Law] = DEV_LAWS | HARD_LAWS
+
+def _sum(*terms: Node) -> Node:
+    return reduce(lambda a, b: node("add", a, b), terms)
+
+
+def _times(*factors: Node | float) -> Node:
+    nodes = (f if isinstance(f, Node) else const(f) for f in factors)
+    return reduce(lambda a, b: node("mul", a, b), nodes)
+
+
+def _minus(a: Node, b: Node) -> Node:
+    return node("sub", a, b)
+
+
+def _over(a: Node, b: Node) -> Node:
+    return node("div", a, b)
+
+
+def _power(p: float) -> Node:
+    return node("pow", X, const(p))
+
+
+def _logistic(top: Node, low: float, scale: float, rate: float) -> Node:
+    return _over(top, _sum(const(low), _times(scale, _scaled_exp(rate))))
+
+
+_XX = _times(X, X)  # squares are written x·x, so they never count as the power family
+_LOG = node("log", X)
+_FROM_MIDDLE = _minus(X, const(2.5))
+
+# Candidates for the balanced set, in the order approved in docs/phase-4-plan.md.
+# Each shows the core shape of its own family and of no other, except x·x.
+CANDIDATES: dict[str, tuple[Law, ...]] = {
+    "exponential": (
+        Law("exp_two_rates", _minus(_times(3.0, _scaled_exp(-0.4)), _times(3.0, _scaled_exp(-2.0)))),
+        Law("exp_line", _sum(_times(4.0, _scaled_exp(-1.0)), _times(0.5, X))),
+        Law("exp_bell", _times(3.0, node("exp", _times(-0.5, _times(_FROM_MIDDLE, _FROM_MIDDLE))))),
+        Law("exp_growth_line", _minus(_times(2.0, _scaled_exp(0.3)), _times(3.0, X))),
+        Law("exp_times_x", _times(4.0, X, _scaled_exp(-0.7))),
+        Law("exp_square", _sum(_times(5.0, _scaled_exp(-0.8)), _times(0.1, _XX))),
+        Law("exp_saturating", _minus(const(4.0), _times(3.0, node("exp", _times(-0.5, _XX))))),
+    ),
+    "power": (
+        Law("pow_root_line", _minus(_times(4.0, _power(0.5)), _times(0.8, X))),
+        Law("pow_inverse_line", _sum(_times(3.0, _power(-0.6)), _times(0.5, X))),
+        Law("pow_hill", _over(_times(6.0, _power(1.3)), _sum(const(3.0), _power(1.3)))),
+        Law("pow_decay", _over(const(5.0), _sum(const(1.0), _power(1.5)))),
+        Law("pow_two", _minus(_power(2.4), _times(3.0, _power(1.5)))),
+        Law("pow_offset", _minus(const(5.0), _times(3.0, _power(-0.7)))),
+    ),
+    "logarithmic": (
+        Law("log_square", _sum(_times(0.5, _XX), _times(3.0, _LOG))),
+        Law("log_line", _minus(_times(4.0, _LOG), X)),
+        Law("log_squared_line", _sum(_times(2.0, _times(_LOG, _LOG)), X)),
+        Law("log_ratio", _over(_times(5.0, _LOG), _sum(const(1.0), X))),
+        Law("log_of_square", _times(3.0, node("log", _sum(const(1.0), _XX)))),
+        Law("log_times_line", _times(_minus(X, const(3.0)), _LOG)),
+    ),
+    "polynomial": (
+        Law(
+            "poly_cubic",
+            _sum(_minus(_times(0.2, _times(_XX, X)), _times(1.5, _XX)), _times(3.0, X)),
+        ),
+        Law(
+            "poly_factored_offset",
+            _sum(_times(0.3, _times(_XX, _minus(X, const(5.0)))), const(2.0)),
+        ),
+        Law("poly_quartic", _sum(_minus(_times(0.05, _times(_XX, _XX)), _XX), const(3.0))),
+        Law(
+            "poly_three_roots",
+            _times(0.3, *(_minus(X, const(root)) for root in (1.0, 3.0, 5.0))),
+        ),
+        Law("poly_two_factors", _times(0.2, _minus(_XX, const(4.0)), _minus(X, const(3.0)))),
+        Law("poly_cubic_line", _sum(_minus(_times(0.1, _times(_XX, X)), X), const(2.0))),
+    ),
+    "logistic": (
+        Law("logistic_line", _sum(_logistic(const(3.0), 1.0, 15.0, -2.0), _times(0.4, X))),
+        Law("logistic_square", _minus(_logistic(const(5.0), 1.0, 30.0, -1.2), _times(0.1, _XX))),
+        Law("logistic_times_x", _logistic(_times(2.0, X), 1.0, 10.0, -1.0)),
+        Law("logistic_falling", _sum(const(1.0), _logistic(const(4.0), 1.0, 0.02, 1.5))),
+        Law("logistic_offset", _sum(_logistic(const(6.0), 2.0, 9.0, -1.8), const(1.0))),
+        Law("logistic_peak", _logistic(_XX, 1.0, 0.05, 1.3)),
+    ),
+}
+
+# Candidates that earlier phases ran on under other names. They can never be test laws.
+USED = frozenset({"exp_two_rates", "exp_line", "exp_bell", "log_square"})
+
+LAWS: dict[str, Law] = (
+    DEV_LAWS | HARD_LAWS | {law.name: law for laws in CANDIDATES.values() for law in laws}
+)
 
 
 def make_data(law: Law, rng: np.random.Generator, noise: float = 0.0) -> Data:
