@@ -2,7 +2,7 @@ import numpy as np
 
 from physlaw.expr import evaluate
 from physlaw.families import FAMILIES, in_family
-from physlaw.tasks import CANDIDATES, DEV_LAWS, HARD_LAWS, LAWS, USED, make_data
+from physlaw.tasks import BALANCED_DEV, CANDIDATES, DEV_LAWS, HARD_LAWS, LAWS, USED, make_data
 
 
 def test_split_sizes_and_ranges():
@@ -126,3 +126,9 @@ def test_each_candidate_shows_only_its_own_family():
 
 def test_used_laws_are_the_ones_from_earlier_phases():
     assert USED == {"exp_two_rates", "exp_line", "exp_bell", "log_square"}
+
+
+def test_balanced_development_laws_are_two_per_family():
+    assert list(BALANCED_DEV.values()) == [f for f in FAMILIES for _ in range(2)]
+    for name, family in BALANCED_DEV.items():
+        assert LAWS[name] in CANDIDATES[family]

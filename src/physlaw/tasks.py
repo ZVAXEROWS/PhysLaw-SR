@@ -205,6 +205,20 @@ CANDIDATES: dict[str, tuple[Law, ...]] = {
 # Candidates that earlier phases ran on under other names. They can never be test laws.
 USED = frozenset({"exp_two_rates", "exp_line", "exp_bell", "log_square"})
 
+# The first two laws per family that passed the screening, with the family of each.
+BALANCED_DEV: dict[str, str] = {
+    "exp_two_rates": "exponential",
+    "exp_line": "exponential",
+    "pow_inverse_line": "power",
+    "pow_decay": "power",
+    "log_square": "logarithmic",
+    "log_squared_line": "logarithmic",
+    "poly_cubic": "polynomial",
+    "poly_quartic": "polynomial",
+    "logistic_times_x": "logistic",
+    "logistic_peak": "logistic",
+}
+
 LAWS: dict[str, Law] = (
     DEV_LAWS | HARD_LAWS | {law.name: law for laws in CANDIDATES.values() for law in laws}
 )
