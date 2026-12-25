@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot and stage D are not approved yet. No LLM was called.**
+Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot is cancelled: this is a self-experiment and nothing will be paid. Stage D as planned needs paid calls, so it is cancelled too. No LLM was called.**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -267,6 +267,8 @@ best now. Do not propose a formula.
 - You sign in yourself. No key is ever written to the repository, a log or this chat.
 
 ### Built and reviewed, not run
+
+**Cancelled before any call, because of cost.** This is not a negative result: whether LLM advice helps was not tested.
 
 `llm.py` is the client and `pilot.py` the command. It is tested only with fake clients, and with the official package on a transport that has no network. Nothing was sent to the model.
 
