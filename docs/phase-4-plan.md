@@ -268,7 +268,7 @@ best now. Do not propose a formula.
 
 ### Built and reviewed, not run
 
-**Cancelled before any call, because of cost.** This is not a negative result: whether LLM advice helps was not tested.
+**Cancelled before any call, because of cost.** This is not a negative result: whether LLM advice helps was not tested. A free pilot with a model on this computer is proposed in [phase-4-local-pilot.md](phase-4-local-pilot.md).
 
 `llm.py` is the client and `pilot.py` the command. It is tested only with fake clients, and with the official package on a transport that has no network. Nothing was sent to the model.
 
