@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **waiting for approval. Nothing is built.**
+Status: **approved and built.**
 
 **Goal:** Run five hypothesis populations on one shared budget, and find out whether giving the budget to the right one matters.
 
@@ -219,6 +219,14 @@ Printed report: recovered runs per arm, law and noise; Oracle − Uniform (the g
 - Try `τ` in {0.25, 0.5, 1, 2}, Softmax arm only, on seeds 3000–3009.
 - Keep the `τ` with the highest pooled recovery. On a tie, keep the larger one, which is closer to Uniform.
 - Write it into this document before the gate runs. Phase 4 tunes all arms again with equal effort, as the design requires.
+
+**Result: `τ = 0.5`, fixed before the gate ran.** Pooled recovery of 80 runs each:
+
+| `τ` | 0.25 | 0.5 | 1 | 2 |
+|---|---|---|---|---|
+| Recovered | 36 | 36 | 33 | 24 |
+
+0.25 and 0.5 tie, so the larger one is kept.
 
 ## Gate
 
