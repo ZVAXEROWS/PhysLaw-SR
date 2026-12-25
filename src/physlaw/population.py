@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -59,13 +60,13 @@ def random_tree(rng: np.random.Generator, operators: tuple[str, ...], max_depth:
     return grow(0)
 
 
-def _subtrees(e: Node) -> Iterator[Node]:
+def subtrees(e: Node) -> Iterator[Node]:
     yield e
     for c in e.children:
-        yield from _subtrees(c)
+        yield from subtrees(c)
 
 
-def _replace(e: Node, index: int, new: Node) -> Node:
+def replace(e: Node, index: int, new: Node) -> Node:
     """Replace the subtree at a pre-order index."""
     if index == 0:
         return new
@@ -73,19 +74,19 @@ def _replace(e: Node, index: int, new: Node) -> Node:
     children = list(e.children)
     for i, c in enumerate(children):
         if index < c.size:
-            children[i] = _replace(c, index, new)
+            children[i] = replace(c, index, new)
             break
         index -= c.size
     return Node(e.op, tuple(children), e.value)
 
 
 def crossover(a: Node, b: Node, rng: np.random.Generator) -> Node:
-    donor = list(_subtrees(b))[rng.integers(b.size)]
-    return _replace(a, int(rng.integers(a.size)), donor)
+    donor = list(subtrees(b))[rng.integers(b.size)]
+    return replace(a, int(rng.integers(a.size)), donor)
 
 
 def mutate(e: Node, rng: np.random.Generator, operators: tuple[str, ...]) -> Node:
-    nodes = list(_subtrees(e))
+    nodes = list(subtrees(e))
 
     def pick(indices: list[int]) -> int:
         return indices[rng.integers(len(indices))]
@@ -101,19 +102,19 @@ def mutate(e: Node, rng: np.random.Generator, operators: tuple[str, ...]) -> Nod
         if usable:
             i = pick(usable)
             op = swaps[i][rng.integers(len(swaps[i]))]
-            return _replace(e, i, Node(op, nodes[i].children))
+            return replace(e, i, Node(op, nodes[i].children))
     elif kind == 2:
         constants = [i for i, n in enumerate(nodes) if n.op == "const"]
         if constants:
             i = pick(constants)
-            return _replace(e, i, const(nodes[i].value * rng.lognormal()))
+            return replace(e, i, const(nodes[i].value * rng.lognormal()))
     elif kind == 3:
         inner = [i for i, n in enumerate(nodes) if n.children]
         if inner:
             i = pick(inner)
-            return _replace(e, i, nodes[i].children[rng.integers(len(nodes[i].children))])
+            return replace(e, i, nodes[i].children[rng.integers(len(nodes[i].children))])
     new = random_tree(rng, operators, MUTATION_DEPTH)
-    return _replace(e, int(rng.integers(e.size)), new)
+    return replace(e, int(rng.integers(e.size)), new)
 
 
 class Population:
@@ -170,14 +171,19 @@ class Population:
 
     def _next(self) -> None:
         """Handle one candidate: a seed, then a random tree while filling, then a child."""
-        before = self.counter.spent
-        try:
+        with self._charged():
             if self._seeds:
                 self._add(self._seeds.pop(0))
             elif self._filling():
                 self._failures = 0 if self._add(self._new_tree()) else self._failures + 1
             else:
                 self._step()
+
+    @contextmanager
+    def _charged(self) -> Iterator[None]:
+        before = self.counter.spent
+        try:
+            yield
         finally:
             self.spent += self.counter.spent - before
 
@@ -196,9 +202,12 @@ class Population:
         twin = self._index.get(skeleton(child))
         slot = self._tournament(worst=True) if twin is None else twin
         if self._fitness(scored) > self._fitness(self.individuals[slot]):
-            del self._index[skeleton(self.individuals[slot].expr)]
-            self.individuals[slot] = scored
-            self._index[skeleton(child)] = slot
+            self._replace_at(slot, scored)
+
+    def _replace_at(self, slot: int, scored: Individual) -> None:
+        del self._index[skeleton(self.individuals[slot].expr)]
+        self.individuals[slot] = scored
+        self._index[skeleton(scored.expr)] = slot
 
     def _add(self, e: Node) -> bool:
         scored = self._score(e)
