@@ -14,7 +14,7 @@ from physlaw.expr import ARITY, to_text
 from physlaw.fitness import Counter
 from physlaw.population import Population
 from physlaw.recovery import Undecided, is_recovered
-from physlaw.tasks import DEV_LAWS, Data, make_data
+from physlaw.tasks import DEV_LAWS, LAWS, Data, make_data
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,7 @@ def search_and_judge(
     operators: tuple[str, ...] = tuple(ARITY),
     constraints: Constraints | None = None,
 ) -> RunResult:
-    target = DEV_LAWS[law]
+    target = LAWS[law]
     population = Population(
         data,
         Counter(budget),

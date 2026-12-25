@@ -29,3 +29,15 @@ def test_gate_rule():
 def test_seeds_are_required():
     with pytest.raises(SystemExit):
         main([])
+
+
+def test_hard_laws_run_with_chosen_arms(capsys):
+    main("--seeds 1 --budget 400 --jobs 2 --laws hard --arms phase1 both".split())
+    out = capsys.readouterr().out
+    assert "two_exponentials" in out and "polynomial" not in out
+    assert "operators " not in out and out.count(" seed 1 ") == 2 * 6 * 2
+
+
+def test_both_compared_arms_are_required():
+    with pytest.raises(SystemExit):
+        main("--seeds 1 --arms phase1 operators".split())

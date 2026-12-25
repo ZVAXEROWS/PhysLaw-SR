@@ -6,7 +6,7 @@ import pytest
 from physlaw import recovery
 from physlaw.expr import X, const, node
 from physlaw.recovery import Undecided, is_recovered
-from physlaw.tasks import DEV_LAWS, make_data
+from physlaw.tasks import DEV_LAWS, HARD_LAWS, make_data
 
 C = const
 
@@ -159,3 +159,8 @@ def test_large_terms_that_nearly_cancel_are_not_simplified_away():
     assert not check("power", plus("power", node("mul", C(5e4), growth)))
     decay = node("sub", scaled_exp(1000.0, -0.60005), scaled_exp(1000.0, -0.6))
     assert not check("exponential", plus("exponential", decay))
+
+
+def test_every_hard_law_matches_itself():
+    for law in HARD_LAWS.values():
+        assert is_recovered(law.expr, law, make_data(law, np.random.default_rng(0)).test)

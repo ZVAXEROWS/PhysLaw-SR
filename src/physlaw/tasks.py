@@ -64,6 +64,60 @@ DEV_LAWS: dict[str, Law] = {
     )
 }
 
+# Laws that random filling rarely solves, chosen in docs/phase-2-hard-laws-test.md.
+# They are development tasks: do not reuse them as unseen test laws.
+_POSITIVE = Constraints(hard=("positive",))
+_SQUARE = node("pow", X, const(2.0))
+
+HARD_LAWS: dict[str, Law] = {
+    law.name: law
+    for law in (
+        Law(
+            "power_log",
+            node("add", node("mul", const(0.5), _SQUARE), node("mul", const(3.0), node("log", X))),
+            Constraints(hard=("increasing",)),
+        ),
+        Law(
+            "hill",
+            node("div", node("mul", const(5.0), _SQUARE), node("add", const(4.0), _SQUARE)),
+            _RISING,
+        ),
+        Law(
+            "gaussian",
+            node(
+                "mul",
+                const(3.0),
+                node(
+                    "exp",
+                    node("mul", const(-0.5), node("pow", node("sub", X, const(2.5)), const(2.0))),
+                ),
+            ),
+            _POSITIVE,
+        ),
+        Law(
+            "two_exponentials",
+            node(
+                "sub",
+                node("mul", const(3.0), _scaled_exp(-0.4)),
+                node("mul", const(3.0), _scaled_exp(-2.0)),
+            ),
+            _POSITIVE,
+        ),
+        DEV_LAWS["logistic"],
+        Law(
+            "exponential_linear",
+            node(
+                "add",
+                node("mul", const(4.0), _scaled_exp(-1.0)),
+                node("mul", const(0.5), X),
+            ),
+            _POSITIVE,
+        ),
+    )
+}
+
+LAWS: dict[str, Law] = DEV_LAWS | HARD_LAWS
+
 
 def make_data(law: Law, rng: np.random.Generator, noise: float = 0.0) -> Data:
     """The holdout takes the highest x values, so it measures reach beyond train."""

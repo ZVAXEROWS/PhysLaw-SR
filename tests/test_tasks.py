@@ -1,7 +1,7 @@
 import numpy as np
 
 from physlaw.expr import evaluate
-from physlaw.tasks import DEV_LAWS, make_data
+from physlaw.tasks import DEV_LAWS, HARD_LAWS, make_data
 
 
 def test_split_sizes_and_ranges():
@@ -25,3 +25,32 @@ def test_test_split_is_clean():
 
 def test_all_five_laws():
     assert set(DEV_LAWS) == {"exponential", "power", "logarithmic", "polynomial", "logistic"}
+
+
+def test_hard_laws_have_the_approved_formulas():
+    x = np.array([0.5, 2.0, 7.5])
+    expected = {
+        "power_log": 0.5 * x**2 + 3 * np.log(x),
+        "hill": 5 * x**2 / (4 + x**2),
+        "gaussian": 3 * np.exp(-0.5 * (x - 2.5) ** 2),
+        "two_exponentials": 3 * np.exp(-0.4 * x) - 3 * np.exp(-2 * x),
+        "logistic": 4 / (1 + 20 * np.exp(-1.5 * x)),
+        "exponential_linear": 4 * np.exp(-x) + 0.5 * x,
+    }
+    assert set(HARD_LAWS) == set(expected)
+    for name, y in expected.items():
+        np.testing.assert_allclose(evaluate(HARD_LAWS[name].expr, x), y)
+
+
+def test_hard_laws_have_the_approved_rules_and_obey_them():
+    rules = {name: law.constraints.hard for name, law in HARD_LAWS.items()}
+    assert rules == {
+        "power_log": ("increasing",),
+        "hill": ("positive", "increasing"),
+        "gaussian": ("positive",),
+        "two_exponentials": ("positive",),
+        "logistic": ("positive", "increasing"),
+        "exponential_linear": ("positive",),
+    }
+    for law in HARD_LAWS.values():
+        assert law.constraints.allows(evaluate(law.expr, law.constraints.grid))
