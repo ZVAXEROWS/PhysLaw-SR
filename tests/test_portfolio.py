@@ -3,10 +3,10 @@ import hashlib
 import numpy as np
 import pytest
 
-from physlaw.allocator import favor
+from physlaw.allocator import favor, weights
 from physlaw.expr import to_text
 from physlaw.families import FAMILIES, family_operators
-from physlaw.portfolio import Portfolio
+from physlaw.portfolio import Portfolio, RoundLog
 from physlaw.tasks import HARD_LAWS, make_data
 
 DATA = make_data(HARD_LAWS["power_log"], np.random.default_rng(0))
@@ -116,3 +116,38 @@ def test_own_operator_arms_start_from_the_same_trees():
         y.advance(4000)
         assert len(x.individuals) >= 10
         assert [i.expr for i in x.individuals[:10]] == [i.expr for i in y.individuals[:10]]
+
+
+def advised(fitness, advice):
+    return weights(np.zeros(5), 0.2, 1.0, 2.0, advice)
+
+
+def test_own_operator_portfolio_without_advice_is_unchanged():
+    p = run(own_operators=True)
+    text = repr([(t, to_text(i.expr)) for t, i in p.history]) + repr(p.log)
+    assert hashlib.sha256(text.encode()).hexdigest()[:16] == "8cfb33768f1fe26f"
+    assert type(p.log[0]) is RoundLog
+
+
+def test_advice_is_asked_for_twice_and_kept_in_between():
+    answers = [np.array([1.0, 0, 0, 0, 0]), np.array([0, 0, 0, 0, 1.0])]
+    seen = []
+
+    def advise(evidence):
+        seen.append(evidence)
+        return answers[len(seen) - 1]
+
+    log = run(advised, advise=advise).log
+    assert len(seen) == 2
+    assert [r.advice for r in log] == [[0] * 5] + [[1, 0, 0, 0, 0]] * 3 + [[0, 0, 0, 0, 1]] * 6
+    assert [r.evidence for r in log] == [None, seen[0], None, None, seen[1]] + [None] * 5
+    assert log[0].weights == pytest.approx([0.2] * 5)
+    assert log[1].weights[0] == max(log[1].weights) > 0.2 and log[9].weights[4] > 0.2
+
+
+def test_asking_for_advice_costs_no_budget_and_no_randomness():
+    plain = run(own_operators=True)
+    asked = run(
+        lambda fitness, advice: uniform(fitness), own_operators=True, advise=lambda e: np.zeros(5)
+    )
+    assert asked.history == plain.history and asked.counter.spent == plain.counter.spent

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from physlaw.advice import Evidence, gather
 from physlaw.allocator import split
 from physlaw.expr import ARITY
 from physlaw.families import FAMILIES, FamilyPopulation, family_operators, in_family
@@ -13,7 +14,9 @@ from physlaw.population import Individual, SearchConfig
 from physlaw.tasks import Data
 
 # Best validation fitness per family in (None: no valid formula yet), weights out.
-Allocate = Callable[[list[float | None]], np.ndarray]
+# With an advisor, the current advice is passed as a second argument.
+Allocate = Callable[..., np.ndarray]
+Advise = Callable[[Evidence], np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,12 @@ class RoundLog:
     in_family: list[bool]  # whether each best formula still shows its family's shape
 
 
+@dataclass(frozen=True)
+class AdvisedRound(RoundLog):
+    advice: list[float]
+    evidence: Evidence | None  # what the advisor saw; None when it was not asked
+
+
 class Portfolio:
     def __init__(
         self,
@@ -38,6 +47,8 @@ class Portfolio:
         population_size: int = 100,
         reinject: int = 3,
         own_operators: bool = False,
+        advise: Advise | None = None,
+        advise_at: tuple[int, ...] = (2, 5),
     ):
         self.counter = Counter(budget)
         self.best: Individual | None = None
@@ -57,15 +68,26 @@ class Portfolio:
         self._allocate = allocate
         self._grants = split(budget, np.full(rounds, 1 / rounds))
         self._reinject = reinject
+        self._train = data.train
+        self._advise = advise
+        self._advise_at = advise_at
+        self._advice = np.zeros(len(FAMILIES))
 
     def run(self) -> None:
         for number, grant in enumerate(self._grants, start=1):
-            w = self._allocate(self._fitness())
+            evidence = None
+            if self._advise is None:
+                w = self._allocate(self._fitness())
+            else:
+                if number in self._advise_at:
+                    evidence = gather(self._train, self.populations)
+                    self._advice = np.asarray(self._advise(evidence), dtype=float)
+                w = self._allocate(self._fitness(), self._advice)
             try:
                 self._round(number, split(grant, w))
             except BudgetExhausted:
                 pass  # earlier overspending has used up the end of the budget
-            self._record(number, w)
+            self._record(number, w, evidence)
 
     def _round(self, number: int, shares: list[int]) -> None:
         progress = self.counter.fraction
@@ -92,15 +114,18 @@ class Portfolio:
     def _fitness(self) -> list[float | None]:
         return [p.best.val_fitness if p.best else None for p in self.populations]
 
-    def _record(self, number: int, w: np.ndarray) -> None:
-        self.log.append(
-            RoundLog(
-                round=number,
-                weights=w.tolist(),
-                fitness=self._fitness(),
-                spent=[p.spent for p in self.populations],
-                in_family=[
-                    p.best is None or in_family(p.family, p.best.expr) for p in self.populations
-                ],
-            )
+    def _record(self, number: int, w: np.ndarray, evidence: Evidence | None) -> None:
+        state = dict(
+            round=number,
+            weights=w.tolist(),
+            fitness=self._fitness(),
+            spent=[p.spent for p in self.populations],
+            in_family=[
+                p.best is None or in_family(p.family, p.best.expr) for p in self.populations
+            ],
         )
+        if self._advise is None:
+            self.log.append(RoundLog(**state))
+        else:
+            advice = self._advice.tolist()
+            self.log.append(AdvisedRound(**state, advice=advice, evidence=evidence))
