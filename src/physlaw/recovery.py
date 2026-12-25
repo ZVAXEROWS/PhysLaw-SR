@@ -12,7 +12,7 @@ from physlaw.tasks import Law, Split
 
 MAX_TEST_NMSE = 1e-2
 CONSTANT_RTOL = 1e-2
-MERGE_RTOL = 1e-4  # terms this alike are one term split in two
+MERGE_RTOL = 1e-4  # differences this small are fitting error
 EXPONENT_SNAP = 1e-3
 MAX_SNAPPED_EXPONENT = 6  # larger integer powers of sums would explode on expansion
 NEGLIGIBLE_TERM = 1e-3
@@ -56,7 +56,8 @@ def _normal(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
     )
     e = sp.expand(e)
     e = _snap_exponents(e)
-    e = _merge_like_terms(sp.powsimp(sp.expand(e)))
+    e = _drop_unit_factors(sp.powsimp(sp.expand(e)), x, points)
+    e = _merge_like_terms(e)
     return _drop_negligible(e, x, points)
 
 
@@ -76,6 +77,14 @@ def _snap_exponent(p: sp.Pow) -> sp.Expr:
     if abs(n) <= MAX_SNAPPED_EXPONENT and abs(float(p.exp) - n) <= EXPONENT_SNAP:
         return p.base**n
     return p
+
+
+def _drop_unit_factors(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
+    """Replace exp(1e-7 x) and the like, left over from fitted constants, by 1."""
+    return e.replace(
+        lambda p: isinstance(p, sp.exp) and _magnitude(p.args[0], x, points).max() < MERGE_RTOL,
+        lambda p: sp.Integer(1),
+    )
 
 
 def _merge_like_terms(e: sp.Expr) -> sp.Expr:

@@ -96,9 +96,9 @@ def test_logistic_split_over_two_equal_exponentials():
 
 
 def test_logistic_as_sum_to_the_minus_one():
-    # Found by the search: (5 exp(-1.5 x) + 0.25) ** -1
+    # Found by the search, with a fitted exponent that is not exactly -1
     total = node("add", node("div", C(5.0), node("exp", node("div", X, C(2 / 3)))), C(0.25))
-    assert check("logistic", node("pow", total, C(-1.0)))
+    assert check("logistic", node("pow", total, C(-0.9999999)))
 
 
 def test_logistic_raised_to_almost_one():
