@@ -10,6 +10,8 @@
 
 **Spec:** `docs/physlaw-sr-design.md`
 
+**Built, with changes:** the code is the reference where it differs from this plan. Fitting cap 200 evaluations (not 40), population 600 (not 200), λ₀ 0.6 (not 0.2). The recovery check drops a term only if it is negligible at every test point, and reports "undecided" when SymPy fails or takes over 10 s.
+
 ## Global Constraints
 
 - One input variable. No LLM, hypotheses, fingerprint, constraints or allocator in this phase.
