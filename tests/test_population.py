@@ -2,6 +2,8 @@ import dataclasses
 
 import numpy as np
 
+from physlaw.constraints import Constraints
+from physlaw.expr import evaluate
 from physlaw.fitness import Counter
 from physlaw.population import Population, SearchConfig
 from physlaw.tasks import DEV_LAWS, Data, Split, make_data
@@ -65,3 +67,31 @@ def test_evolution_starts_when_distinct_trees_run_out():
     p = Population(data, Counter(20000), np.random.default_rng(0), operators=("exp", "log"))
     p.run()
     assert any(i.expr.size > 5 for i in p.individuals)
+
+
+def test_every_kept_formula_obeys_the_hard_rules():
+    c = DEV_LAWS["exponential"].constraints
+    p = run(constraints=c)
+    assert p.individuals
+    assert all(c.allows(evaluate(i.expr, c.grid)) for i in [*p.individuals, p.best])
+
+
+def test_empty_constraints_change_nothing():
+    assert run(constraints=Constraints()).history == run().history
+
+
+def test_constraint_checks_are_charged():
+    seen = []
+    c = Constraints(hard=("positive",))
+    data = make_data(DEV_LAWS["exponential"], np.random.default_rng(0))
+    p = Population(data, Counter(3000), np.random.default_rng(0), search=SMALL, constraints=c)
+    real = p.counter.predict
+    p.counter.predict = lambda e, x: (seen.append(len(x)), real(e, x))[1]
+    p.run()
+    assert seen.count(50) > 0 and p.counter.spent == 3000
+
+
+def test_run_ends_when_almost_nothing_is_allowed():
+    c = Constraints(hard=("increasing", "decreasing", "positive"))
+    p = run(operators=("exp",), budget=1000, constraints=c)
+    assert p.counter.spent == 1000

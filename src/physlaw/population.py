@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from physlaw.constraints import Constraints
 from physlaw.expr import ARITY, Node, X, const, skeleton
 from physlaw.fitness import (
     BudgetExhausted,
@@ -127,6 +128,7 @@ class Population:
         search: SearchConfig = SearchConfig(),
         fit: FitnessConfig = FitnessConfig(),
         seeds: tuple[Node, ...] = (),
+        constraints: Constraints | None = None,
     ):
         if any(s.size > fit.max_size for s in seeds):
             raise ValueError("a seed expression is larger than max_size")
@@ -142,6 +144,8 @@ class Population:
         self._search = search
         self._fit = fit
         self._seeds = seeds
+        has_rules = constraints is not None and (constraints.hard or constraints.soft)
+        self._constraints = constraints if has_rules else None
 
     def run(self) -> None:
         try:
@@ -220,10 +224,16 @@ class Population:
         return penalized(i.base, i.expr.size, lam, self._fit)
 
     def _score(self, e: Node) -> Individual | None:
-        """None when the expression is invalid on any split used for selection."""
+        """None when the expression is invalid on a split or breaks a hard constraint."""
         fitted, train_err = fit_constants(e, self._data.train, self.counter)
         if not math.isfinite(train_err):
             return None
+        physics = None
+        if self._constraints is not None:
+            values = self.counter.predict(fitted, self._constraints.grid)
+            if not self._constraints.allows(values):
+                return None
+            physics = self._constraints.physics_score(values)
         holdout_err = self._error(fitted, self._data.holdout)
         if not math.isfinite(holdout_err):
             return None
@@ -232,7 +242,7 @@ class Population:
             return None
         scored = Individual(
             expr=fitted,
-            base=base_score(accuracy(train_err), accuracy(holdout_err), self._fit),
+            base=base_score(accuracy(train_err), accuracy(holdout_err), self._fit, physics),
             val_fitness=penalized(
                 accuracy(val_err), e.size, self._fit.lambda_fixed, self._fit
             ),

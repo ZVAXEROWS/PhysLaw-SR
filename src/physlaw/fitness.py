@@ -39,7 +39,7 @@ class Counter:
 class FitnessConfig:
     w_accuracy: float = 0.6
     w_generalization: float = 0.4
-    w_physics: float = 0.0  # PhysicsScore arrives with constraints in phase 2
+    w_physics: float = 0.1  # only used when the task has soft constraints
     lambda0: float = 0.6
     decay: float = 3.0
     lambda_fixed: float = 0.05
@@ -64,8 +64,13 @@ def accuracy(err: float) -> float:
     return min(max(score, 0.0), 1.0)
 
 
-def base_score(acc: float, gen: float, cfg: FitnessConfig, physics: float = 0.0) -> float:
-    return cfg.w_accuracy * acc + cfg.w_generalization * gen + cfg.w_physics * physics
+def base_score(
+    acc: float, gen: float, cfg: FitnessConfig, physics: float | None = None
+) -> float:
+    fit = cfg.w_accuracy * acc + cfg.w_generalization * gen
+    if physics is None:
+        return fit
+    return (1 - cfg.w_physics) * fit + cfg.w_physics * physics
 
 
 def lambda_at(t: float, cfg: FitnessConfig) -> float:

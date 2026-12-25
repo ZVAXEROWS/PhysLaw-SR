@@ -9,6 +9,7 @@ from physlaw.fitness import (
     Counter,
     FitnessConfig,
     accuracy,
+    base_score,
     lambda_at,
     nmse,
     penalized,
@@ -57,3 +58,9 @@ def test_penalized_is_bounded_and_prefers_small():
 def test_constant_target_with_rounding_noise_in_variance():
     s = Split(np.arange(60.0), np.full(60, 0.1))
     assert y_scale(s) == 1.0
+
+
+def test_physics_joins_only_when_present():
+    assert base_score(1.0, 1.0, CFG) == pytest.approx(1.0)
+    assert base_score(1.0, 1.0, CFG, physics=0.0) == pytest.approx(0.9)
+    assert base_score(1.0, 1.0, CFG, physics=1.0) == pytest.approx(1.0)
