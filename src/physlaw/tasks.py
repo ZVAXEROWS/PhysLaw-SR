@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from physlaw.constraints import Constraints
 from physlaw.expr import Node, X, const, evaluate, node
 
 N_TRAIN, N_HOLDOUT, N_VALIDATION, N_TEST_PART = 60, 20, 20, 40
@@ -14,6 +15,7 @@ X_LOW, X_HIGH, X_EXTRAPOLATE = 0.5, 5.0, 7.5
 class Law:
     name: str
     expr: Node
+    constraints: Constraints = Constraints()
 
 
 @dataclass(frozen=True)
@@ -40,16 +42,24 @@ _POLYNOMIAL = node(
     const(1.0),
 )
 
+_FALLING = Constraints(hard=("positive", "decreasing"))
+_RISING = Constraints(hard=("positive", "increasing"))
+
 DEV_LAWS: dict[str, Law] = {
     law.name: law
     for law in (
-        Law("exponential", node("mul", const(2.5), _scaled_exp(-0.6))),
-        Law("power", node("mul", const(3.0), node("pow", X, const(1.7)))),
-        Law("logarithmic", node("add", const(1.2), node("mul", const(2.3), node("log", X)))),
+        Law("exponential", node("mul", const(2.5), _scaled_exp(-0.6)), _FALLING),
+        Law("power", node("mul", const(3.0), node("pow", X, const(1.7))), _RISING),
+        Law(
+            "logarithmic",
+            node("add", const(1.2), node("mul", const(2.3), node("log", X))),
+            Constraints(hard=("increasing",)),
+        ),
         Law("polynomial", _POLYNOMIAL),
         Law(
             "logistic",
             node("div", const(4.0), node("add", const(1.0), node("mul", const(20.0), _scaled_exp(-1.5)))),
+            _RISING,
         ),
     )
 }
