@@ -241,7 +241,9 @@ Your idea: train a neural network on the data, then search for a formula that de
 | Network | The network's smooth output | The idea |
 | Spline | A plain smoothing curve | Control: is it the network, or just smoothing? |
 
-If Network and Spline both beat Raw equally, smoothing helped and the network is not needed. More in [side-experiments.md](side-experiments.md).
+If Network and Spline both beat Raw equally, smoothing helped and the network is not needed.
+
+**What happened:** Raw 51/75, Network 33/75, Spline 42/75. The network made the search worse. More in [side-experiments.md](side-experiments.md).
 
 ## 6. How we work
 

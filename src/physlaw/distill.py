@@ -10,6 +10,7 @@ from itertools import product
 import numpy as np
 from scipy.interpolate import make_smoothing_spline
 
+from physlaw.expr import Node, const, node
 from physlaw.fitness import Counter
 from physlaw.fitting import fit_constants
 from physlaw.gate import search_and_judge
@@ -59,9 +60,16 @@ def ceiling(arm: str, law: str, seed: int, noise: float) -> bool:
     return _ceiling(law, _arm_data(arm, law, seed, noise))
 
 
+def _fixed_squares(e: Node) -> Node:
+    """Write x**2 as x*x, so fitting cannot move the 2."""
+    if e.op == "pow" and e.children[1] == const(2.0):
+        return node("mul", e.children[0], e.children[0])
+    return Node(e.op, tuple(_fixed_squares(c) for c in e.children), e.value)
+
+
 def _ceiling(law: str, data: Data) -> bool:
     target = DEV_LAWS[law]
-    fitted, _ = fit_constants(target.expr, data.train, Counter(1000), max_evals=1000)
+    fitted, _ = fit_constants(_fixed_squares(target.expr), data.train, Counter(1000), max_evals=1000)
     try:
         return is_recovered(fitted, target, data.test)
     except Undecided:

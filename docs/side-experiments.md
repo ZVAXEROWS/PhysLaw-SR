@@ -1,6 +1,6 @@
 # Side experiments: neural network and second derivatives
 
-Status: sketch, waiting for approval. Nothing here is built.
+Status: A is built and run (results below). B has not started, because A did not meet its start rule.
 
 Both ideas come from the project owner. They stay outside the main system, so they cannot affect the LLM allocator result. They reuse phase 1: same laws, data splits, recovery check and evaluation counter.
 
@@ -19,6 +19,24 @@ Both ideas come from the project owner. They stay outside the main system, so th
 Run at several noise levels. With clean data I expect no gain, because the network only adds its own error. It has a chance when noise is high.
 
 **Limits:** the network is only trusted inside the training range, so the grid stays there. Network training cost is reported separately.
+
+### Results
+
+Five laws, seeds 0 to 4, 100,000 evaluations per run. Full output: [results/experiment-a.txt](../results/experiment-a.txt).
+
+| Noise | Raw | Network | Spline |
+|---|---|---|---|
+| 0 | 21/25 | 14/25 | 20/25 |
+| 1% | 16/25 | 9/25 | 14/25 |
+| 3% | 14/25 | 10/25 | 8/25 |
+| **Total recovered** | **51/75** | **33/75** | **42/75** |
+| Ceiling (correct formula given) | 70/75 | 62/75 | 66/75 |
+
+On the same law, seed and noise, Network beat Raw 3 times and lost 21 times. Spline beat Raw 3 times and lost 12 times.
+
+**Reading:** at no noise level did the network help. Even on clean data it recovered fewer laws, often returning a close imitation of the law instead. The likely reason is that the smoothed curve carries its own small errors, and the search fits those too.
+
+**Limits:** five seeds, one network size, one training recipe and a fifth of the phase 1 budget. The three noise levels reuse the same seeds, so the 75 runs are not fully independent.
 
 ## B. Second derivatives
 

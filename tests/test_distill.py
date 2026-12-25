@@ -47,3 +47,8 @@ def test_seeds_and_noise_are_required():
         main(["--seeds", "0"])
     with pytest.raises(SystemExit):
         main(["--noise", "0"])
+
+
+def test_ceiling_does_not_refit_the_square_in_the_polynomial():
+    # The search writes x * x or snaps to it, so a free exponent understates the ceiling.
+    assert sum(ceiling("raw", "polynomial", seed, noise=0.01) for seed in range(5)) >= 4
