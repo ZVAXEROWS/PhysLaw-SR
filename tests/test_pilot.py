@@ -157,7 +157,48 @@ def test_cap_and_a_new_log_are_required(run, tmp_path):
 def test_a_missing_sign_in_is_explained(run, capsys):
     class NotSignedIn(Model):
         def create(self, **request):
-            raise TypeError("Could not resolve authentication method")
+            raise TypeError("Could not resolve authentication method. Expected ...")
 
     assert run(NotSignedIn())[0] == 2
     assert "sign in" in capsys.readouterr().err
+
+
+def report_rows(model, rule):
+    return [
+        {"law": law, "family": f, "seed": s, "noise": 0.0, "round": 2, "right": model,
+         "rule_right": rule, "score_right": rule, "advice": [1, 0, 0, 0, 0], "again": None,
+         "fitness": [0.5, 0.1, 0.1, 0.1, 0.1]}
+        for law, f in BALANCED_DEV.items() for s in SEEDS
+    ]
+
+
+def test_the_verdict_is_about_the_model_only():
+    quiet = SimpleNamespace(failed=lambda: 0, spent=lambda: 1.0)
+    assert pilot._report(report_rows(1.0, 0.0), quiet)
+    assert not pilot._report(report_rows(0.0, 1.0), quiet)
+
+
+def test_correlation_uses_scores_within_each_snapshot(capsys):
+    rows = report_rows(1.0, 0.0)
+    for r in rows[::2]:
+        r["fitness"] = [0.95, 0.9, 0.9, 0.9, 0.9]  # better in general, with the same leader
+    pilot._report(rows, SimpleNamespace(failed=lambda: 0, spent=lambda: 1.0))
+    assert "correlation of advice and scores +1.00" in capsys.readouterr().out
+
+
+def test_the_interval_is_a_95_percent_interval():
+    g = np.random.default_rng(3)
+    right = {(law, s, 0.0, 2): float(g.random() < 0.4) for law in BALANCED_DEV for s in range(8)}
+    _, low, high = accuracy_interval(right)
+    by_law = [np.var([right[law, s, 0.0, 2] for s in range(8)]) / 8 for law in BALANCED_DEV]
+    assert high - low == pytest.approx(2 * 1.96 * np.sqrt(sum(by_law)) / 10, rel=0.08)
+
+
+def test_resampling_laws_sees_an_advisor_that_is_right_on_three_laws_only():
+    lucky = list(BALANCED_DEV)[:3]
+    right = {(law, s, 0.0, 2): float(law in lucky) for law in BALANCED_DEV for s in range(8)}
+    assert accuracy_interval(right)[1] == pytest.approx(0.1)
+    mean, low, _ = accuracy_interval(right, over_laws=True)
+    assert mean == pytest.approx(0.1) and low < -0.1
+    perfect = dict.fromkeys(right, 1.0)
+    assert accuracy_interval(perfect, over_laws=True) == pytest.approx((0.8, 0.8, 0.8))

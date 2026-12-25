@@ -179,3 +179,16 @@ def test_tuned_settings_are_on_the_grid():
     softmax, rule = phase4.TUNED["softmax"], phase4.TUNED["rule"]
     assert softmax == Settings(0.4, 0.25) and softmax in grid("softmax")
     assert rule == Settings(0.4, 0.25, 6.0) and rule in grid("rule", softmax.tau)
+
+
+def test_final_reports_95_percent_intervals(capsys):
+    g = np.random.default_rng(0)
+    rows = [
+        {"arm": a, "law": law, "seed": s, "noise": n, "recovered": bool(g.random() < 0.5),
+         "undecided": False}
+        for a in ("softmax", "rule") for law in BALANCED_DEV for s in range(8) for n in (0.0, 0.01)
+    ]
+    phase4._report_final(rows, ["softmax", "rule"], list(BALANCED_DEV), False)
+    d = differences(rows, "rule", "softmax", BALANCED_DEV)
+    _, low, high = phase4.paired_interval(d, np.random.default_rng(0), level=0.95)
+    assert f"{low:+.3f} to {high:+.3f}" in capsys.readouterr().out

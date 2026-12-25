@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import time
 import uuid
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
@@ -23,6 +24,10 @@ from physlaw.advice import Evidence
 from physlaw.families import FAMILIES
 
 TRIES = 2  # a bad answer gets one retry
+WAITS = (2, 4, 8, 16)  # seconds before asking again when the service is busy
+# The package would retry on its own, also after a lost connection that may have been billed, and
+# the cap would not see it. All retries are made here instead, one record entry each.
+CLIENT_OPTIONS = {"max_retries": 0}
 SCHEMA_TOKENS = 2_000  # more than the instructions the API adds for the answer format
 
 SYSTEM = """\
@@ -110,17 +115,37 @@ def _real_client():
     import anthropic  # optional: uv sync --group llm
 
     # Takes the user's own sign-in from the environment. Never another model: no fallbacks.
-    return anthropic.Anthropic(max_retries=5)
+    return anthropic.Anthropic(**CLIENT_OPTIONS)
+
+
+_pause = time.sleep
 
 
 def not_signed_in(err: Exception) -> bool:
     """The package found no usable sign-in, so nothing was sent."""
-    return isinstance(err, TypeError) or type(err).__name__ == "CredentialsError"
+    missing = isinstance(err, TypeError) and "authentication method" in str(err)
+    return missing or type(err).__name__ == "CredentialsError"
+
+
+def _never_connected(err: Exception) -> bool:
+    return type(err.__cause__).__name__ in ("ConnectError", "ConnectTimeout")
+
+
+def _is_free(err: Exception) -> bool:
+    """The API refused the call or never received it. After a lost connection nobody knows."""
+    refused = isinstance(getattr(err, "status_code", None), int)
+    return refused or not_signed_in(err) or _never_connected(err)
+
+
+def _may_pass(err: Exception) -> bool:
+    status = getattr(err, "status_code", None)
+    busy = isinstance(status, int) and (status in (408, 409, 429) or status >= 500)
+    return busy or _never_connected(err)
 
 
 def _problem(reply) -> tuple[str | None, list[float] | None, str]:
     """What is wrong with a reply (None: nothing), the advice, and the text."""
-    texts = [b.text for b in reply.content if b.type == "text"]
+    texts = [b.text for b in reply.content or [] if b.type == "text"]
     text = texts[-1] if texts else ""
     if reply.stop_reason != "end_turn":
         return f"stopped: {reply.stop_reason}", None, text
@@ -178,7 +203,7 @@ class Advisor:
                         return np.array(known[-1], dtype=float)
                 if len(known) >= TRIES:
                     return np.zeros(len(FAMILIES))
-                self._send(key, repeat, request)
+                self._send_when_free(key, repeat, request)
 
     def spent(self) -> float:
         """Dollars over the whole record. A call with an unknown cost counts at its maximum."""
@@ -189,6 +214,16 @@ class Advisor:
         """Questions that ended in zeros because every try was a bad answer."""
         with self._open_record():
             return sum(len(a) >= TRIES and a[-1] is None for a in self._answers.values())
+
+    def _send_when_free(self, key: str, repeat: int, request: dict) -> None:
+        for wait in WAITS:
+            try:
+                return self._send(key, repeat, request)
+            except Exception as err:
+                if not _may_pass(err):
+                    raise
+            _pause(wait)
+        self._send(key, repeat, request)
 
     def _send(self, key: str, repeat: int, request: dict) -> None:
         if self._client is None:
@@ -211,10 +246,9 @@ class Advisor:
         try:
             reply = self._client.messages.create(**request)
         except Exception as err:
-            # With a status, the API refused the call and does not bill it. After a lost
-            # connection nobody knows, so the maximum stays counted. The message is left out of
-            # the record: it could hold a key.
-            if isinstance(getattr(err, "status_code", None), int) or not_signed_in(err):
+            # Otherwise the maximum stays counted. The message is left out of the record: it
+            # could hold a key.
+            if _is_free(err):
                 with self._open_record() as f:
                     self._write(f, {
                         "kind": "error", "call": call, "cost": 0.0,
@@ -223,11 +257,12 @@ class Advisor:
             raise
         problem, advice, text = _problem(reply)
         used = reply.usage
+        tokens = (used.input_tokens, used.output_tokens) if used else (None, None)
         with self._open_record() as f:
             self._write(f, {
                 "kind": "answer", "call": call, "key": key,
-                "cost": self.config.cost(used.input_tokens, used.output_tokens),
-                "input_tokens": used.input_tokens, "output_tokens": used.output_tokens,
+                "cost": self.config.cost(*tokens) if used else most,
+                "input_tokens": tokens[0], "output_tokens": tokens[1],
                 "id": reply.id, "model": reply.model, "stop_reason": reply.stop_reason,
                 "problem": problem, "advice": advice, "text": text,
             })

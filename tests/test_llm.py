@@ -10,7 +10,16 @@ import pytest
 
 from physlaw.advice import Evidence, Residuals
 from physlaw.families import FAMILIES
-from physlaw.llm import SCHEMA, SYSTEM, Advisor, CapReached, LLMConfig, accuracy, question
+from physlaw.llm import (
+    CLIENT_OPTIONS,
+    SCHEMA,
+    SYSTEM,
+    Advisor,
+    CapReached,
+    LLMConfig,
+    accuracy,
+    question,
+)
 
 CONFIG = LLMConfig()
 GOOD = {f: {"reason": "r", "advice": a} for f, a in zip(FAMILIES, (1, 0.5, 0, -0.5, -1))}
@@ -52,6 +61,14 @@ class Fake:
         if isinstance(r, Exception):
             raise r
         return r
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """Retries wait in real runs, not in tests."""
+    seen = []
+    monkeypatch.setattr("physlaw.llm._pause", seen.append)
+    return seen
 
 
 class Offline(Exception):
@@ -177,7 +194,11 @@ def test_another_config_does_not_reuse_answers(tmp_path):
     assert len(f.sent) == 2
 
 
-@pytest.mark.parametrize("error", [Offline("x"), Overloaded("x")])
+class Denied(Exception):
+    status_code = 401
+
+
+@pytest.mark.parametrize("error", [Offline("x"), Denied("x")])
 def test_errors_stop_the_run_and_it_can_resume(tmp_path, error):
     f = Fake(reply(), error, reply())
     a = advisor(tmp_path, f)
@@ -206,7 +227,10 @@ class CredentialsError(Exception):
     pass
 
 
-@pytest.mark.parametrize("error", [TypeError("no sign-in"), CredentialsError("expired")])
+NO_SIGN_IN = "Could not resolve authentication method. Expected one of api_key, ..."
+
+
+@pytest.mark.parametrize("error", [TypeError(NO_SIGN_IN), CredentialsError("expired")])
 def test_a_call_that_never_left_is_free(tmp_path, error):
     a = advisor(tmp_path, Fake(error))
     with pytest.raises(type(error)):
@@ -385,3 +409,92 @@ def test_the_real_package_reports_status_errors_offline(tmp_path):
     with pytest.raises(anthropic.RateLimitError):
         a(evidence())
     assert a.spent() == 0
+
+
+def test_busy_answers_are_retried_and_each_try_is_recorded(tmp_path, waits):
+    a = advisor(tmp_path, Fake(Overloaded("x"), Overloaded("x"), reply()))
+    np.testing.assert_array_equal(a(evidence()), ADVICE)
+    assert [r["kind"] for r in rows(tmp_path / "record.jsonl")] == [
+        "start", "error", "start", "error", "start", "answer"
+    ]
+    assert a.spent() == pytest.approx(0.014) and waits == [2, 4]
+
+
+def test_a_service_that_stays_busy_stops_the_run(tmp_path, waits):
+    f = Fake(Overloaded("x"))
+    with pytest.raises(Overloaded):
+        advisor(tmp_path, f)(evidence())
+    assert len(f.sent) == 5 and waits == [2, 4, 8, 16]
+
+
+def test_a_lost_connection_is_not_retried(tmp_path):
+    f = Fake(Offline("x"))
+    with pytest.raises(Offline):
+        advisor(tmp_path, f)(evidence())
+    assert len(f.sent) == 1
+
+
+def test_another_type_error_is_not_a_missing_sign_in(tmp_path):
+    a = advisor(tmp_path, Fake(TypeError("something else")))
+    with pytest.raises(TypeError):
+        a(evidence())
+    assert a.spent() > 0.3
+
+
+@pytest.mark.parametrize("missing", ["content", "usage"])
+def test_a_malformed_reply_is_a_bad_answer_at_full_cost(tmp_path, missing):
+    f = Fake(SimpleNamespace(**(vars(reply()) | {missing: None, "stop_reason": None})))
+    a = advisor(tmp_path, f)
+    np.testing.assert_array_equal(a(evidence()), 0)
+    assert len(f.sent) == 2 and a.failed() == 1
+    if missing == "usage":
+        assert a.spent() > 0.6
+
+
+def real_client(handle):
+    """The official client as the project builds it, on a transport that has no network."""
+    anthropic = pytest.importorskip("anthropic")
+    import httpx2
+
+    return anthropic.Anthropic(
+        api_key="not-a-key",
+        base_url="http://offline.test",
+        http_client=httpx2.Client(transport=httpx2.MockTransport(handle)),
+        **CLIENT_OPTIONS,
+    )
+
+
+def test_the_real_package_never_sends_more_than_is_reserved(tmp_path):
+    import httpx2
+
+    sent = []
+
+    def handle(request):
+        sent.append(1)
+        raise httpx2.ReadTimeout("too slow", request=request)
+
+    a = advisor(tmp_path, real_client(handle))
+    with pytest.raises(Exception, match="timed out"):
+        a(evidence())
+    assert len(sent) == 1 and a.spent() > 0.3
+
+
+def test_no_network_at_all_is_free_and_stops(tmp_path):
+    import httpx2
+
+    def handle(request):
+        raise httpx2.ConnectError("no route", request=request)
+
+    a = advisor(tmp_path, real_client(handle))
+    with pytest.raises(Exception, match="no route"):
+        a(evidence())
+    assert a.spent() == 0
+    assert sum(r["kind"] == "start" for r in rows(tmp_path / "record.jsonl")) == 5
+
+
+def test_the_question_describes_the_code():
+    from physlaw.advice import AVERAGES
+    from physlaw.tasks import N_TRAIN
+
+    text = question(evidence())
+    assert f"at {N_TRAIN} points" in text and f"{AVERAGES} averages" in text

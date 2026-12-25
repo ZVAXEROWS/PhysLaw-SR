@@ -16,9 +16,10 @@ from pathlib import Path
 import numpy as np
 
 from physlaw.advice import Evidence, Residuals, rule_advice
+from physlaw.allocator import z_scores
 from physlaw.families import FAMILIES
 from physlaw.llm import SYSTEM, Advisor, LLMConfig, accuracy, not_signed_in, question
-from physlaw.phase2 import Interval, paired_interval
+from physlaw.phase2 import RESAMPLES, Interval, paired_interval
 from physlaw.phase3 import NOISE_LEVELS, above_zero
 from physlaw.portfolio import Portfolio
 from physlaw.tasks import BALANCED_DEV, BALANCED_TEST, LAWS, make_data
@@ -71,13 +72,24 @@ def repeats(n: int) -> list[int]:
     return sorted(np.random.default_rng(0).permutation(n)[: n // 10].tolist())
 
 
-def accuracy_interval(right: dict[Case, float]) -> Interval:
-    """Accuracy minus chance. Seeds are resampled within each law."""
+def accuracy_interval(right: dict[Case, float], over_laws: bool = False) -> Interval:
+    """Accuracy minus chance. Seeds are resampled within each law, and with over_laws the laws too.
+
+    Without over_laws the result speaks about these laws only: an advisor that always gives one law
+    the same family, for a wrong reason, can look better than chance by luck.
+    """
     values = defaultdict(lambda: defaultdict(list))
     for (law, seed, _, _), v in right.items():
         values[law][seed].append(v - CHANCE)
     per_seed = {law: [float(np.mean(v)) for v in s.values()] for law, s in values.items()}
-    return paired_interval(per_seed, np.random.default_rng(0), level=0.95)
+    rng = np.random.default_rng(0)
+    if not over_laws:
+        return paired_interval(per_seed, rng, level=0.95)
+    x = np.array(list(per_seed.values()))
+    laws = rng.integers(len(x), size=(RESAMPLES, len(x), 1))
+    seeds = rng.integers(x.shape[1], size=(RESAMPLES, *x.shape))
+    low, high = np.quantile(x[laws, seeds].mean(axis=(1, 2)), [0.025, 0.975])
+    return float(x.mean()), float(low), float(high)
 
 
 def _report(rows: list[dict], advisor: Advisor) -> bool:
@@ -95,13 +107,12 @@ def _report(rows: list[dict], advisor: Advisor) -> bool:
             print(f"  {name} {v:<6g} {share([r for r in rows if r[name] == v])}")
 
     pairs = [
-        (a, f)
+        (a, s)
         for r in rows
-        if None not in r["fitness"]
-        for a, f in zip(r["advice"], r["fitness"])
+        for a, s in zip(r["advice"], z_scores(r["fitness"]))
     ]
     if len(pairs) > 1 and all(np.ptp(v) > 0 for v in zip(*pairs)):
-        print(f"correlation of advice and fitness {np.corrcoef(*zip(*pairs))[0, 1]:+.2f}")
+        print(f"correlation of advice and scores {np.corrcoef(*zip(*pairs))[0, 1]:+.2f}")
     twice = [r for r in rows if r["again"] is not None]
     if twice:
         same = np.mean([np.argmax(r["advice"]) == np.argmax(r["again"]) for r in twice])
@@ -113,6 +124,7 @@ def _report(rows: list[dict], advisor: Advisor) -> bool:
 
     for name, label in (("rule_right", "rule"), ("score_right", "best score")):
         _print_interval(label, accuracy_interval(right(name)))
+    _print_interval("model, laws resampled too", accuracy_interval(right("right"), over_laws=True))
     interval = accuracy_interval(right("right"))
     _print_interval("model", interval)
     return above_zero(interval)

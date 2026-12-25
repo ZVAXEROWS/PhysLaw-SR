@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. Stages C and D are not approved yet. No LLM was called.**
+Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot and stage D are not approved yet. No LLM was called.**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -266,6 +266,46 @@ best now. Do not propose a formula.
 - Only synthetic, anonymous numbers are sent. This model requires that the provider may keep requests for 30 days.
 - You sign in yourself. No key is ever written to the repository, a log or this chat.
 
+### Built and reviewed, not run
+
+`llm.py` is the client and `pilot.py` the command. It is tested only with fake clients, and with the official package on a transport that has no network. Nothing was sent to the model.
+
+`python -m physlaw.pilot --seeds 6300 ... 6307 --jobs 8 --cap DOLLARS --record FILE --log FILE`
+
+`--dry-run` shows the exact text of a question and sends nothing.
+
+Choices the plan left open:
+
+- **The question** explains each number in one line, then gives the numbers as JSON.
+- **The answer** is one object per family, reason first, number last. The documentation warns that lists can end early when each item ends in long text.
+- **Token limit** 16,000 per answer, including the model's thinking.
+- **Cap:** before each call, its highest possible price (about $0.34) must still fit. Calls in flight and earlier runs in the same record count too.
+- **Retries:** a busy or unreachable service is tried 5 times. After a connection is lost in the middle of a call, nobody knows whether it was billed. The run then stops, and that call counts at its highest price.
+- **No fallback model,** although the documentation suggests one: it would mix two advisors.
+
+One fresh review of stages B and C found nothing critical and three important problems:
+
+| Finding | Status |
+|---|---|
+| The package's own retries were not counted, so spending could pass the cap | Fixed: they are switched off, and every try is recorded |
+| Some errors were reported as "sign in first, nothing was sent", even after a paid answer | Fixed |
+| The pass rule can be passed by luck, see below | **Open: decide before the pilot** |
+
+Also fixed: the reported correlation uses `s` as the design defines it, and tests now pin the verdict and the 95% level.
+
+**The open question.** The rule resamples seeds but keeps the ten laws. An advisor that ties each law to one family for a wrong reason is then right on some laws by luck. Simulated chance to pass:
+
+| Advisor | Seeds only (current) | Laws and seeds |
+|---|---|---|
+| Random answers | 3% | 0.2% |
+| One random fixed family per law | 33% | 0.2% |
+| Accuracy 30%, spread between laws 0.2 | 81% | 31% |
+| Accuracy 40%, spread 0.2 | 99% | 86% |
+| Accuracy 40%, spread 0.3 | 96% | 60% |
+| Accuracy 50%, spread 0.3 | 100% | 91% |
+
+The stricter rule asks whether the signal would hold for other laws, but it misses a weak advisor more often. The command prints both intervals; the verdict uses seeds only until this is decided.
+
 ## Stage D: final test
 
 First tune LLM only and Combined, on the same seeds and with the same number of settings as in stage B. Commit all settings, then run once:
@@ -372,9 +412,9 @@ At $4 per million input tokens and $20 per million output tokens, with about 1,5
 
 **Produces:** `Advisor(config: LLMConfig, record: Path, cap_usd: float, client=None)`, callable as `advise`; `CapReached`; `accuracy(advice, correct) -> float`.
 
-- [ ] Before writing it, read the current documentation for structured output, stop reasons and prices.
-- [ ] Failing tests with a fake client: a valid answer; each kind of bad output, then one retry, then zeros and a count; a connection error stops the run; an identical request is not sent twice; a resumed run sends only what is missing; two processes writing the record do not damage it; the cap stops before the next call; no credential appears in the record.
-- [ ] Implement, run the whole suite, commit, get one fresh review of stages B and C.
+- [x] Before writing it, read the current documentation for structured output, stop reasons and prices.
+- [x] Failing tests with a fake client: a valid answer; each kind of bad output, then one retry, then zeros and a count; a connection error stops the run; an identical request is not sent twice; a resumed run sends only what is missing; two processes writing the record do not damage it; the cap stops before the next call; no credential appears in the record.
+- [x] Implement, run the whole suite, commit, get one fresh review of stages B and C.
 - [ ] **Stop. Ask the user to approve the pilot spending and to sign in.** Then run the pilot once and record it.
 - [ ] **Stop. Report accuracy and measured cost to the user.**
 
