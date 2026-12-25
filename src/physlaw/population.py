@@ -1,0 +1,237 @@
+"""One steady-state genetic programming population."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+import numpy as np
+
+from physlaw.expr import ARITY, Node, X, const, skeleton
+from physlaw.fitness import (
+    BudgetExhausted,
+    Counter,
+    FitnessConfig,
+    accuracy,
+    base_score,
+    lambda_at,
+    nmse,
+    penalized,
+    y_scale,
+)
+from physlaw.fitting import fit_constants
+from physlaw.tasks import Data, Split
+
+P_EARLY_LEAF = 0.3
+CONSTANT_RANGE = 3.0
+MUTATION_DEPTH = 2
+
+
+@dataclass(frozen=True)
+class SearchConfig:
+    population_size: int = 200
+    tournament: int = 5
+    p_crossover: float = 0.5
+    duplicate_tries: int = 50
+
+
+@dataclass(frozen=True)
+class Individual:
+    expr: Node
+    base: float
+    val_fitness: float
+
+
+def random_tree(rng: np.random.Generator, operators: tuple[str, ...], max_depth: int = 4) -> Node:
+    """A root operator when there is one, then leaves at random or at max_depth."""
+
+    def grow(depth: int) -> Node:
+        leaf = depth == max_depth or (depth > 0 and rng.random() < P_EARLY_LEAF)
+        if leaf or not operators:
+            if rng.random() < 0.5:
+                return X
+            return const(rng.uniform(-CONSTANT_RANGE, CONSTANT_RANGE))
+        op = operators[rng.integers(len(operators))]
+        return Node(op, tuple(grow(depth + 1) for _ in range(ARITY[op])))
+
+    return grow(0)
+
+
+def _subtrees(e: Node) -> Iterator[Node]:
+    yield e
+    for c in e.children:
+        yield from _subtrees(c)
+
+
+def _replace(e: Node, index: int, new: Node) -> Node:
+    """Replace the subtree at a pre-order index."""
+    if index == 0:
+        return new
+    index -= 1
+    children = list(e.children)
+    for i, c in enumerate(children):
+        if index < c.size:
+            children[i] = _replace(c, index, new)
+            break
+        index -= c.size
+    return Node(e.op, tuple(children), e.value)
+
+
+def crossover(a: Node, b: Node, rng: np.random.Generator) -> Node:
+    donor = list(_subtrees(b))[rng.integers(b.size)]
+    return _replace(a, int(rng.integers(a.size)), donor)
+
+
+def mutate(e: Node, rng: np.random.Generator, operators: tuple[str, ...]) -> Node:
+    nodes = list(_subtrees(e))
+
+    def pick(indices: list[int]) -> int:
+        return indices[rng.integers(len(indices))]
+
+    kind = rng.integers(4)
+    if kind == 1:
+        swaps = {
+            i: [o for o in operators if o != n.op and ARITY[o] == len(n.children)]
+            for i, n in enumerate(nodes)
+            if n.children
+        }
+        usable = [i for i, options in swaps.items() if options]
+        if usable:
+            i = pick(usable)
+            op = swaps[i][rng.integers(len(swaps[i]))]
+            return _replace(e, i, Node(op, nodes[i].children))
+    elif kind == 2:
+        constants = [i for i, n in enumerate(nodes) if n.op == "const"]
+        if constants:
+            i = pick(constants)
+            return _replace(e, i, const(nodes[i].value * rng.lognormal()))
+    elif kind == 3:
+        inner = [i for i, n in enumerate(nodes) if n.children]
+        if inner:
+            i = pick(inner)
+            return _replace(e, i, nodes[i].children[rng.integers(len(nodes[i].children))])
+    new = random_tree(rng, operators, MUTATION_DEPTH)
+    return _replace(e, int(rng.integers(e.size)), new)
+
+
+class Population:
+    """Evolves until the counter runs out. Skeletons are unique within the population."""
+
+    def __init__(
+        self,
+        data: Data,
+        counter: Counter,
+        rng: np.random.Generator,
+        operators: tuple[str, ...] = tuple(ARITY),
+        search: SearchConfig = SearchConfig(),
+        fit: FitnessConfig = FitnessConfig(),
+        seeds: tuple[Node, ...] = (),
+    ):
+        if any(s.size > fit.max_size for s in seeds):
+            raise ValueError("a seed expression is larger than max_size")
+        self.counter = counter
+        self.best: Individual | None = None
+        self.history: list[tuple[int, Individual]] = []
+        self.individuals: list[Individual] = []
+        self._index: dict[str, int] = {}
+        self._data = data
+        self._scale = y_scale(data.train)
+        self._rng = rng
+        self._operators = operators
+        self._search = search
+        self._fit = fit
+        self._seeds = seeds
+
+    def run(self) -> None:
+        try:
+            for s in self._seeds:
+                self._add(s)
+            while len(self.individuals) < self._search.population_size:
+                self._add(self._new_tree())
+            while True:
+                self._step()
+        except BudgetExhausted:
+            pass
+
+    def _step(self) -> None:
+        child = self._breed()
+        scored = self._score(child)
+        if scored is None:
+            return
+        twin = self._index.get(skeleton(child))
+        slot = self._tournament(worst=True) if twin is None else twin
+        if self._fitness(scored) > self._fitness(self.individuals[slot]):
+            del self._index[skeleton(self.individuals[slot].expr)]
+            self.individuals[slot] = scored
+            self._index[skeleton(child)] = slot
+
+    def _add(self, e: Node) -> None:
+        scored = self._score(e)
+        if scored is not None and skeleton(e) not in self._index:
+            self._index[skeleton(e)] = len(self.individuals)
+            self.individuals.append(scored)
+
+    def _breed(self) -> Node:
+        """A child worth scoring: small enough, and new unless only its constants moved."""
+        for _ in range(self._search.duplicate_tries):
+            parent = self.individuals[self._tournament()].expr
+            if self._rng.random() < self._search.p_crossover:
+                other = self.individuals[self._tournament()].expr
+                child = crossover(parent, other, self._rng)
+            else:
+                child = mutate(parent, self._rng, self._operators)
+            if child.size > self._fit.max_size or child == parent:
+                continue
+            key = skeleton(child)
+            if key not in self._index or key == skeleton(parent):
+                return child
+        return self._sized_tree()
+
+    def _new_tree(self) -> Node:
+        for _ in range(self._search.duplicate_tries):
+            e = self._sized_tree()
+            if skeleton(e) not in self._index:
+                return e
+        return self._sized_tree()
+
+    def _sized_tree(self) -> Node:
+        while True:
+            e = random_tree(self._rng, self._operators)
+            if e.size <= self._fit.max_size:
+                return e
+
+    def _tournament(self, worst: bool = False) -> int:
+        entrants = self._rng.integers(len(self.individuals), size=self._search.tournament)
+        choose = min if worst else max
+        return int(choose(entrants, key=lambda i: self._fitness(self.individuals[i])))
+
+    def _fitness(self, i: Individual) -> float:
+        lam = lambda_at(self.counter.fraction, self._fit)
+        return penalized(i.base, i.expr.size, lam, self._fit)
+
+    def _score(self, e: Node) -> Individual | None:
+        """None when the expression is invalid on any split used for selection."""
+        fitted, train_err = fit_constants(e, self._data.train, self.counter)
+        if not math.isfinite(train_err):
+            return None
+        holdout_err = self._error(fitted, self._data.holdout)
+        if not math.isfinite(holdout_err):
+            return None
+        val_err = self._error(fitted, self._data.validation)
+        if not math.isfinite(val_err):
+            return None
+        scored = Individual(
+            expr=fitted,
+            base=base_score(accuracy(train_err), accuracy(holdout_err), self._fit),
+            val_fitness=penalized(
+                accuracy(val_err), e.size, self._fit.lambda_fixed, self._fit
+            ),
+        )
+        if self.best is None or scored.val_fitness > self.best.val_fitness:
+            self.best = scored
+            self.history.append((self.counter.spent, scored))
+        return scored
+
+    def _error(self, e: Node, split: Split) -> float:
+        return nmse(self.counter.predict(e, split.x), split.y, self._scale)
