@@ -9,11 +9,12 @@ from itertools import product
 
 import numpy as np
 
-from physlaw.expr import to_text
+from physlaw.constraints import Constraints
+from physlaw.expr import ARITY, to_text
 from physlaw.fitness import Counter
 from physlaw.population import Population
 from physlaw.recovery import Undecided, is_recovered
-from physlaw.tasks import DEV_LAWS, make_data
+from physlaw.tasks import DEV_LAWS, Data, make_data
 
 
 @dataclass(frozen=True)
@@ -27,9 +28,26 @@ class RunResult:
 
 
 def run_one(law: str, seed: int, budget: int, noise: float = 0.0) -> RunResult:
+    data = make_data(DEV_LAWS[law], np.random.default_rng([seed, 0]), noise)
+    return search_and_judge(law, seed, data, budget)
+
+
+def search_and_judge(
+    law: str,
+    seed: int,
+    data: Data,
+    budget: int,
+    operators: tuple[str, ...] = tuple(ARITY),
+    constraints: Constraints | None = None,
+) -> RunResult:
     target = DEV_LAWS[law]
-    data = make_data(target, np.random.default_rng([seed, 0]), noise)
-    population = Population(data, Counter(budget), np.random.default_rng([seed, 1]))
+    population = Population(
+        data,
+        Counter(budget),
+        np.random.default_rng([seed, 1]),
+        operators=operators,
+        constraints=constraints,
+    )
     population.run()
     if population.best is None:
         return RunResult(law, seed, False, None, "")
