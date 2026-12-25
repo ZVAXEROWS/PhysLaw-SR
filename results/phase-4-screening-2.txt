@@ -1,0 +1,24 @@
+law                    recognized  ceiling  round 1  equal  favored
+pow_x_over                   True        8        0      2        4  keep
+pow_times_line               True        8        1      6        8  keep
+pow_up_and_down              True        8        0      2        7  keep
+pow_minus_line               True        7        0      8        8  drop
+log_over_square              True        8        1      2        5  keep
+log_over_x_line              True        8        1      7        6  drop
+log_x_log_x                  True        8        0      6        7  keep
+poly_quartic_cubic           True        7        0      4        7  keep
+poly_factored_line           True        8        2      7        8  drop
+poly_quintic                 True        6        0      1        5  keep
+logistic_x_below             True        8        0      2        5  keep
+logistic_square_below        True        8        0      0        1  drop
+logistic_line_below          True        7        0      0        1  drop
+logistic_line_above          True        4        0      0        0  drop
+logistic_x_falling           True        6        1      2        8  keep
+
+exponential: 6 kept: exp_two_rates, exp_line, exp_bell, exp_growth_line, exp_square, exp_saturating
+power: 6 kept: pow_inverse_line, pow_decay, pow_two, pow_x_over, pow_times_line, pow_up_and_down
+logarithmic: 5 kept: log_square, log_squared_line, log_ratio, log_over_square, log_x_log_x
+polynomial: 5 kept: poly_cubic, poly_quartic, poly_three_roots, poly_quartic_cubic, poly_quintic
+logistic: 4 kept: logistic_times_x, logistic_peak, logistic_x_below, logistic_x_falling
+development: {'exponential': ['exp_two_rates', 'exp_line'], 'power': ['pow_inverse_line', 'pow_decay'], 'logarithmic': ['log_square', 'log_squared_line'], 'polynomial': ['poly_cubic', 'poly_quartic'], 'logistic': ['logistic_times_x', 'logistic_peak']}
+test: {'exponential': ['exp_growth_line', 'exp_square'], 'power': ['pow_two', 'pow_x_over'], 'logarithmic': ['log_ratio', 'log_over_square'], 'polynomial': ['poly_three_roots', 'poly_quartic_cubic'], 'logistic': ['logistic_x_below', 'logistic_x_falling']}

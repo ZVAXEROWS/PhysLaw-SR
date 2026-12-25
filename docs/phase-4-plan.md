@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stage A approved and in progress. The first screening left four families short of laws, so the balance gate has not run. No LLM was called.**
+Status: **stage A approved and in progress. Two screenings filled all five families. The balance gate has not run yet. No LLM was called.**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -77,7 +77,7 @@ Seeds 6000–6007, 496 runs, none undecided. Full table: `results/phase-4-screen
 - Logistic laws failed mostly because 1% noise hides their constants: four of six got 0 of 8 with the correct formula.
 - The other dropped laws were mostly too easy: the equal split already solved 7 or 8 of 8.
 
-### Second candidate list (waiting for approval, not screened)
+### Second candidate list (approved, screened)
 
 Added after the kept laws, in this order, with the same rules, seeds and budget: 15 laws, 240 runs. Laws already kept or dropped are not run again, so the development laws cannot change.
 
@@ -91,6 +91,20 @@ Added after the kept laws, in this order, with the same rules, seeds and budget:
 They were chosen without any search. Each was checked only for rules 1 and 2, on seeds 9900–9923, and more laws were tried than are listed. Laws with the same form as a development law were left out, except the last logistic one, which is there as a reserve. Several logistic laws have `x` in the denominator beside the exponential, so "logistic" here means a fraction with an exponential in its denominator, as in the code.
 
 If a family is still short after this, stop again.
+
+### Second screening result: every family is filled
+
+240 runs, none undecided; 9 of 15 kept. Full table: `results/phase-4-screening-2.txt`.
+
+| Family | Development | Test (not run again until stage D) |
+|---|---|---|
+| Exponential | `3e^(−0.4x) − 3e^(−2x)`, `4e^(−x) + 0.5x` | `2e^(0.3x) − 3x`, `5e^(−0.8x) + 0.1x²` |
+| Power | `3x^(−0.6) + 0.5x`, `5/(1 + x^1.5)` | `x^2.4 − 3x^1.5`, `4x/(2 + x^1.6)` |
+| Logarithmic | `0.5x² + 3·log(x)`, `2·log(x)² + x` | `5·log(x)/(1 + x)`, `4·log(x)/(2 + x²)` |
+| Polynomial | `0.2x³ − 1.5x² + 3x`, `0.05x⁴ − x² + 3` | `0.3(x−1)(x−3)(x−5)`, `0.05x⁴ − 0.3x³ + 2` |
+| Logistic | `2x/(1 + 10e^(−x))`, `x²/(1 + 0.05e^(1.3x))` | `8/(x + 12e^(−1.5x))`, `4x/(1 + 0.05e^(1.2x))` |
+
+The last logistic test law has the same form as the first logistic development law, with other constants, so it is less new than the others.
 
 **Gate A,** development laws, seeds 6100–6115, clean and 1% noise, 100,000 evaluations: today's Uniform, plus own operators with each of the five families favored on every law. 1,920 runs, about 65 minutes.
 

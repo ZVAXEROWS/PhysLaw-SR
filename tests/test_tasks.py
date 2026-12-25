@@ -1,8 +1,9 @@
 import numpy as np
+import pytest
 
 from physlaw.expr import evaluate
 from physlaw.families import FAMILIES, in_family
-from physlaw.tasks import BALANCED_DEV, CANDIDATES, DEV_LAWS, HARD_LAWS, LAWS, USED, make_data
+from physlaw.tasks import BALANCED_DEV, BALANCED_TEST, CANDIDATES, DEV_LAWS, HARD_LAWS, LAWS, USED, make_data
 
 
 def test_split_sizes_and_ranges():
@@ -143,7 +144,12 @@ def test_used_laws_are_the_ones_from_earlier_phases():
     assert USED == {"exp_two_rates", "exp_line", "exp_bell", "log_square"}
 
 
-def test_balanced_development_laws_are_two_per_family():
-    assert list(BALANCED_DEV.values()) == [f for f in FAMILIES for _ in range(2)]
-    for name, family in BALANCED_DEV.items():
+@pytest.mark.parametrize("laws", [BALANCED_DEV, BALANCED_TEST])
+def test_balanced_laws_are_two_per_family(laws):
+    assert list(laws.values()) == [f for f in FAMILIES for _ in range(2)]
+    for name, family in laws.items():
         assert LAWS[name] in CANDIDATES[family]
+
+
+def test_test_laws_are_new():
+    assert not BALANCED_TEST.keys() & (BALANCED_DEV.keys() | USED | HARD_LAWS.keys())

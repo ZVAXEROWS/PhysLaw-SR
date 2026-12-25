@@ -246,6 +246,20 @@ BALANCED_DEV: dict[str, str] = {
     "logistic_peak": "logistic",
 }
 
+# The next two per family that no earlier phase ran. Only the final test of phase 4 may use them.
+BALANCED_TEST: dict[str, str] = {
+    "exp_growth_line": "exponential",
+    "exp_square": "exponential",
+    "pow_two": "power",
+    "pow_x_over": "power",
+    "log_ratio": "logarithmic",
+    "log_over_square": "logarithmic",
+    "poly_three_roots": "polynomial",
+    "poly_quartic_cubic": "polynomial",
+    "logistic_x_below": "logistic",
+    "logistic_x_falling": "logistic",
+}
+
 LAWS: dict[str, Law] = (
     DEV_LAWS | HARD_LAWS | {law.name: law for laws in CANDIDATES.values() for law in laws}
 )
