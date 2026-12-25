@@ -1,0 +1,83 @@
+"""Phase 1 gate: one population must recover every simple law."""
+
+import argparse
+import sys
+from collections.abc import Iterable
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from itertools import product
+
+import numpy as np
+
+from physlaw.expr import to_text
+from physlaw.fitness import Counter
+from physlaw.population import Population
+from physlaw.recovery import is_recovered
+from physlaw.tasks import DEV_LAWS, make_data
+
+
+@dataclass(frozen=True)
+class RunResult:
+    law: str
+    seed: int
+    recovered: bool
+    evals_to_recovery: int | None
+    expression: str
+
+
+def run_one(law: str, seed: int, budget: int, noise: float = 0.0) -> RunResult:
+    target = DEV_LAWS[law]
+    data = make_data(target, np.random.default_rng([seed, 0]), noise)
+    population = Population(data, Counter(budget), np.random.default_rng([seed, 1]))
+    population.run()
+    if population.best is None:
+        return RunResult(law, seed, False, None, "")
+    recovered = is_recovered(population.best.expr, target, data.test)
+    evals = None
+    if recovered:
+        evals = next(
+            spent
+            for spent, i in population.history
+            if is_recovered(i.expr, target, data.test)
+        )
+    return RunResult(law, seed, recovered, evals, to_text(population.best.expr))
+
+
+def recovery_rate(results: Iterable[RunResult], law: str) -> float:
+    runs = [r.recovered for r in results if r.law == law]
+    return sum(runs) / len(runs) if runs else 0.0
+
+
+def gate_passes(results: list[RunResult]) -> bool:
+    return all(recovery_rate(results, law) > 0.5 for law in DEV_LAWS)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m physlaw.gate", description=__doc__)
+    parser.add_argument("--seeds", type=int, nargs="+", required=True)
+    parser.add_argument("--budget", type=int, default=500_000, help="evaluations per run")
+    parser.add_argument("--noise", type=float, default=0.0)
+    parser.add_argument("--jobs", type=int, default=4, help="parallel processes")
+    args = parser.parse_args(argv)
+
+    seeds = list(dict.fromkeys(args.seeds))
+    runs = list(product(DEV_LAWS, seeds))
+    results = []
+    with ProcessPoolExecutor(args.jobs) as pool:
+        laws, run_seeds = zip(*runs)
+        n = len(runs)
+        for r in pool.map(run_one, laws, run_seeds, [args.budget] * n, [args.noise] * n):
+            results.append(r)
+            status = f"recovered at {r.evals_to_recovery}" if r.recovered else "missed"
+            print(f"{r.law:<12} seed {r.seed:<4} {status:<22} {r.expression}", flush=True)
+
+    print()
+    for law in DEV_LAWS:
+        print(f"{law:<12} {recovery_rate(results, law):.0%}")
+    passed = gate_passes(results)
+    print("PASS" if passed else "FAIL")
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
