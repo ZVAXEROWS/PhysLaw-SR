@@ -371,6 +371,21 @@ def test_seeds_are_required():
 - [ ] **Step 5: Commit:** `add phase 2 gate`
 - [ ] **Step 6: Run the gate** with seeds chosen by the project owner. Report the full table, pass or fail. If it fails, find the cause; do not change the rule, the laws or the thresholds to get a pass.
 
+## Gate result: FAIL
+
+Seeds 0 to 7, 500,000 evaluations, code at commit `f944a11`. Full output: [results/phase-2-gate.txt](../results/phase-2-gate.txt).
+
+| Phase 2 (`both`) against phase 1 | Result | 97.5% interval | Needed |
+|---|---|---|---|
+| Evaluations, clean data | 0.66 | 0.40 to 1.15 | all below 1 |
+| Recovery, 1% noise | +0.03 | −0.07 to +0.12 | all above 0 |
+
+- The number of evaluations varies so much between seeds that eight cannot confirm the clean speedup.
+- On clean data the speedup comes from operator weights: 0.61 alone (0.36 to 1.05). Constraints alone gave 0.96 (0.87 to 1.06).
+- On clean data all 32 `phase1` runs on the four easy laws recovered the law while the population was still being filled with random formulas (about 30,000 evaluations). The same holds for `both`. Those laws do not test evolution.
+
+After the run, a review found that an "unclear" verdict changed the random stream although it should change nothing. This is fixed. It added noise to the comparison but does not explain the failure, and the gate was not rerun.
+
 ## Left out on purpose
 
 - **A periodic operator.** `periodicity` is recorded, but no hypothesis needs `sin` yet.

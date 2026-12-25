@@ -56,3 +56,32 @@ def test_too_little_to_measure():
     x = np.linspace(1, 2, 60)
     assert not measure(Split(x, np.full(60, 0.1))).usable
     assert not measure(Split(x[:5], x[:5])).usable
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e-4, 1e-2, 1e4])
+@pytest.mark.parametrize("law", ["exponential", "power", "logarithmic", "polynomial"])
+def test_units_of_x_do_not_matter(law, scale):
+    t = make_data(DEV_LAWS[law], np.random.default_rng(0)).train
+    a, b = measure(t), measure(Split(t.x * scale, t.y))
+    assert (a.direction, a.usable) == (b.direction, b.usable)
+    for field in ("misfit_x", "misfit_log_x", "slope_log_x", "curvature_spread"):
+        assert getattr(b, field) == pytest.approx(getattr(a, field), abs=1e-3)
+
+
+@pytest.mark.parametrize("gap", [1e-15, 1e-12])
+def test_almost_repeated_x(gap):
+    t = make_data(DEV_LAWS["exponential"], np.random.default_rng(0)).train
+    near = Split(np.r_[t.x, t.x * (1 + gap)], np.r_[t.y, t.y])
+    assert measure(near).misfit_x == pytest.approx(measure(t).misfit_x, abs=1e-3)
+
+
+def test_x_over_many_orders_of_magnitude_does_not_crash():
+    x = np.geomspace(1e-6, 1e6, 60)
+    measure(Split(x, np.log(x)))
+
+
+def test_constant_y_with_repeated_x_is_unusable():
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        x = rng.choice(np.linspace(0.5, 5, 25), 60)
+        assert not measure(Split(x, np.full(60, rng.uniform(-10, 10)))).usable

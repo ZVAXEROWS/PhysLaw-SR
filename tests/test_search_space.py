@@ -43,3 +43,7 @@ def test_every_operator_has_a_reason():
 def test_unusable_data_is_unclear():
     s = choose_operators(measure(Split(np.linspace(1, 2, 60), np.full(60, 3.0))))
     assert s.verdict == "unclear" and set(s.weights.values()) == {LIKELY}
+
+
+def test_unclear_searches_exactly_like_phase_1():
+    assert space("logistic").operators == tuple(ARITY)

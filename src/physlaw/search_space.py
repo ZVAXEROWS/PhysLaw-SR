@@ -1,5 +1,6 @@
 """Operator weights from the fingerprint. Unlikely operators get rarer, never removed."""
 
+import math
 from dataclasses import dataclass
 
 from physlaw.expr import ARITY
@@ -22,8 +23,12 @@ class SearchSpace:
 
     @property
     def operators(self) -> tuple[str, ...]:
-        """Each operator repeated by its weight, so a uniform draw follows the weights."""
-        return tuple(op for op, w in self.weights.items() for _ in range(w))
+        """Each operator repeated by its weight, so a uniform draw follows the weights.
+
+        Equal weights reduce to one of each, which searches exactly like phase 1.
+        """
+        unit = math.gcd(*self.weights.values())
+        return tuple(op for op, w in self.weights.items() for _ in range(w // unit))
 
 
 def choose_operators(f: Fingerprint) -> SearchSpace:

@@ -12,6 +12,7 @@ from physlaw.tasks import Split
 MIN_POINTS = 8
 GRID_POINTS = 50
 FFT_POINTS = 64
+SAME_X = 1e-9  # points closer than this share of the range are one point
 EDGE = 0.08  # spline derivatives are poor at the ends
 
 
@@ -28,10 +29,17 @@ class Fingerprint:
 
 
 def measure(train: Split) -> Fingerprint:
-    x, y = _distinct(train)
-    if len(x) < MIN_POINTS or np.ptp(y) == 0:
+    width = np.ptp(train.x)
+    if width == 0 or np.ptp(train.y) == 0:
         return Fingerprint(usable=False)
-    spline = make_smoothing_spline(x, y)
+    # Dividing by the range makes the result independent of the units of x.
+    x, y = _distinct(train.x / width, train.y)
+    if len(x) < MIN_POINTS:
+        return Fingerprint(usable=False)
+    try:
+        spline = make_smoothing_spline(x, y)
+    except ValueError:  # x too unevenly spaced for a stable fit
+        return Fingerprint(usable=False)
     grid = np.linspace(*np.quantile(x, [EDGE, 1 - EDGE]), GRID_POINTS)
     slope, curve = spline.derivative()(grid), spline.derivative(2)(grid)
 
@@ -57,10 +65,13 @@ def measure(train: Split) -> Fingerprint:
     )
 
 
-def _distinct(train: Split) -> tuple[np.ndarray, np.ndarray]:
-    """Sorted x without repeats; y is averaged where x repeats."""
-    x, index, count = np.unique(train.x, return_inverse=True, return_counts=True)
-    return x, np.bincount(index, weights=train.y) / count
+def _distinct(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Sorted x (range 1) without repeats; y is averaged where x repeats."""
+    order = np.argsort(x, kind="stable")
+    x, y = x[order], y[order]
+    first = np.r_[True, np.diff(x) > SAME_X]
+    group = np.cumsum(first) - 1
+    return x[first], np.bincount(group, weights=y) / np.bincount(group)
 
 
 def _line(u: np.ndarray, v: np.ndarray) -> tuple[float, float]:

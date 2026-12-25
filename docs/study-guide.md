@@ -23,7 +23,7 @@ The project must answer one question: *does the LLM allocate budget better than 
 | Phase | Builds | Status |
 |---|---|---|
 | 1 | One search population | Done |
-| 2 | Fingerprint, operator whitelist, constraints | Next |
+| 2 | Fingerprint, operator weights, constraints | Built, but its gate failed. See the [phase 2 plan](phase-2-plan.md#gate-result-fail) |
 | 3 | Parallel populations, budget by formula | Not started |
 | 4 | LLM allocator and the main ablation | Not started |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | Not started |
@@ -131,6 +131,10 @@ gate.py           repeat for all laws and seeds, then PASS or FAIL
 | [population.py](../src/physlaw/population.py) | The heart. Start at `run`, then `_step`, `_breed`, `_score` |
 | [recovery.py](../src/physlaw/recovery.py) | The hardest file. Read `is_recovered` and `_matches` first |
 | [gate.py](../src/physlaw/gate.py) | How runs are repeated and judged |
+| [fingerprint.py](../src/physlaw/fingerprint.py) | Phase 2: measures the shape of the data before the search |
+| [search_space.py](../src/physlaw/search_space.py) | Phase 2: makes unlikely operators rarer, with a reason for each |
+| [constraints.py](../src/physlaw/constraints.py) | Phase 2: rules such as "always positive" that reject a formula |
+| [phase2.py](../src/physlaw/phase2.py) | Phase 2: compares the search with and without these parts |
 
 Each one has tests in `tests/` (`expr.py` → `tests/test_expr.py`). **When a function is unclear, read its tests first:** they show the input and the expected result.
 
@@ -325,4 +329,4 @@ You have already read PySR, LLM-SR, AI Feynman, FunSearch and SRBench. Look at t
 | Seed (random) | A number that makes a random run repeatable |
 | Seed (expression) | A starting formula given to a population |
 | Skeleton | A formula with its constants replaced by `C` |
-| Whitelist | The operators the search may use |
+| Operator weight | How often the search picks an operator. Unlikely ones are 10 times rarer |
