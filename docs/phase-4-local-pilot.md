@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **Tasks 1 and 2 are built and tested with a fake server. No model was downloaded and no real server was started.** Task 3 waits for approval of the download.
+Status: **Model downloaded and checked, trial done, setting 3 chosen (no thinking). The pilot itself has not run** and waits for approval.
 
 **Goal:** Find out, for free, whether a small model on this computer names the correct hypothesis more often than chance.
 
@@ -80,6 +80,26 @@ Setting 2 exists because it is not confirmed that this server version lets this 
 
 If no setting meets the limits, stop and report. The chosen setting is written here and committed before the pilot starts.
 
+### Trial result
+
+Server build `b11429-d812350493`, laptop plugged in. Whether the advice was right was not looked at.
+
+| Threads, on question 1 with setting 1 | 4 | 6 | 8 |
+|---|---|---|---|
+| Seconds | 413 | **369** | 380 |
+
+| Setting, 6 threads | Questions | Valid on first try | Thinking | Mean time | 352 questions |
+|---|---|---|---|---|---|
+| 1 | 2 | 2 of 2 | 2 of 2 | 392 s | 38.4 hours |
+| 2 | 2 | 2 of 2 | 2 of 2 | 391 s | 38.2 hours |
+| **3, chosen** | 5 | 5 of 5 | none, as planned | 61 s | **6.0 hours** |
+
+Settings 1 and 2 were stopped after two questions. The time limit allows 613 s for five questions, and two already took 785 s and 781 s, so the other three could not change the outcome.
+
+This server version does let the model think first and still enforces the schema. About 2,240 tokens per answer mean that the thinking ran into its limit of 2,048 every time.
+
+**The pilot therefore tests this model without thinking.** That is the weakest of the three settings, chosen by time alone, and a FAIL must be read that way.
+
 ## Changes made while building
 
 - The thinking limit travels in every request (`reasoning_budget_tokens`), not as a server option. The source code of this server version reads it there. It is then part of the record, and the server does not restart between settings.
@@ -156,14 +176,14 @@ A FAIL says little about larger models. The pilot also misses weak signals often
 
 ### Task 3: Trial and pilot
 
-- [ ] **Stop. Ask the user to approve the download:** file, source and size as above.
-- [ ] Download, compare the size and the SHA-256. On a mismatch, delete that file and stop.
-- [ ] Check that at least 4.5 GB of memory is available. If not, stop and ask the user to close programs.
-- [ ] Start the server:
+- [x] **Stop. Ask the user to approve the download:** file, source and size as above.
+- [x] Download, compare the size and the SHA-256. On a mismatch, delete that file and stop.
+- [x] Check that at least 4.5 GB of memory is available. If not, stop and ask the user to close programs.
+- [x] Start the server:
 
   `llama-server -m models/Qwen3.5-4B-Q4_K_M.gguf --offline --host 127.0.0.1 --port 8080 -c 8192 -np 1 -ngl 0 -t THREADS`
 
-- [ ] Run the trial, choose the setting by the table, record it here, commit.
+- [x] Run the trial, choose the setting by the table, record it here, commit.
 - [ ] **Stop. Report the expected time to the user,** then run the pilot once after a yes.
 - [ ] Recalculate the verdict separately from the log, record it here pass or fail, commit, stop the server.
 - [ ] **Stop. Report to the user.**
