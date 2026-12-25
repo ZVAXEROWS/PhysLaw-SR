@@ -1,6 +1,7 @@
 """Phase 1 gate: one population must recover every simple law."""
 
 import argparse
+import math
 import sys
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
@@ -9,11 +10,11 @@ from itertools import product
 
 import numpy as np
 
-from physlaw.expr import to_text
-from physlaw.fitness import Counter
+from physlaw.expr import evaluate, to_text
+from physlaw.fitness import Counter, nmse, y_scale
 from physlaw.population import Population
 from physlaw.recovery import Undecided, is_recovered
-from physlaw.tasks import DEV_LAWS, make_data
+from physlaw.tasks import DEV_LAWS, Data, make_data
 
 
 @dataclass(frozen=True)
@@ -24,29 +25,35 @@ class RunResult:
     evals_to_recovery: int | None
     expression: str
     undecided: bool = False
+    test_nmse: float = math.inf
 
 
 def run_one(law: str, seed: int, budget: int, noise: float = 0.0) -> RunResult:
+    data = make_data(DEV_LAWS[law], np.random.default_rng([seed, 0]), noise)
+    return search_and_judge(law, seed, data, budget)
+
+
+def search_and_judge(law: str, seed: int, data: Data, budget: int) -> RunResult:
     target = DEV_LAWS[law]
-    data = make_data(target, np.random.default_rng([seed, 0]), noise)
     population = Population(data, Counter(budget), np.random.default_rng([seed, 1]))
     population.run()
     if population.best is None:
         return RunResult(law, seed, False, None, "")
     text = to_text(population.best.expr)
+    error = nmse(evaluate(population.best.expr, data.test.x), data.test.y, y_scale(data.test))
     try:
         if not is_recovered(population.best.expr, target, data.test):
-            return RunResult(law, seed, False, None, text)
+            return RunResult(law, seed, False, None, text, test_nmse=error)
     except Undecided as err:
         print(f"{law} seed {seed}: recovery undecided ({err})", file=sys.stderr)
-        return RunResult(law, seed, False, None, text, undecided=True)
+        return RunResult(law, seed, False, None, text, undecided=True, test_nmse=error)
     for spent, i in population.history:
         try:
             if is_recovered(i.expr, target, data.test):
                 break
         except Undecided as err:
             print(f"{law} seed {seed}: skipped at {spent} ({err})", file=sys.stderr)
-    return RunResult(law, seed, True, spent, text)
+    return RunResult(law, seed, True, spent, text, test_nmse=error)
 
 
 def recovery_rate(results: Iterable[RunResult], law: str) -> float:
