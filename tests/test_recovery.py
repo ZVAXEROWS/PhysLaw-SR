@@ -84,3 +84,12 @@ def test_logistic_with_wrong_midpoint_is_rejected():
 def test_logistic_with_wrong_midpoint_and_scaled_form_is_rejected():
     e = node("div", C(4 / 23), node("add", C(1 / 23), node("exp", node("mul", C(-1.5), X))))
     assert not check("logistic", e)
+
+
+def test_logistic_split_over_two_equal_exponentials():
+    # Found by the search: the two rates differ by about one part in a million
+    def part(c, rate):
+        return node("mul", C(c), node("exp", node("mul", C(rate), X)))
+
+    den = node("add", C(0.25), node("sub", part(9.0, -1.499999), part(4.0, -1.500001)))
+    assert check("logistic", node("div", C(1.0), den))

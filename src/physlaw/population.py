@@ -30,7 +30,7 @@ MUTATION_DEPTH = 2
 
 @dataclass(frozen=True)
 class SearchConfig:
-    population_size: int = 200
+    population_size: int = 600
     tournament: int = 5
     p_crossover: float = 0.5
     duplicate_tries: int = 50

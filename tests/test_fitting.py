@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from physlaw.expr import X, const, get_constants, node
+from physlaw.expr import X, const, get_constants, node, set_constants
 from physlaw.fitness import BudgetExhausted, Counter
 from physlaw.fitting import fit_constants
-from physlaw.tasks import Split
+from physlaw.tasks import DEV_LAWS, Split, make_data
 
 X_TRAIN = np.linspace(0.5, 4, 30)
 TRAIN = Split(X_TRAIN, 2.5 * np.exp(-0.6 * X_TRAIN))
@@ -41,3 +41,14 @@ def test_invalid_start():
 def test_budget_exhaustion_propagates():
     with pytest.raises(BudgetExhausted):
         fit_constants(exp_law(1.0, -0.1), TRAIN, Counter(3))
+
+
+def test_default_budget_finishes_the_logistic_from_most_starts():
+    law = DEV_LAWS["logistic"]
+    train = make_data(law, np.random.default_rng(0)).train
+    rng = np.random.default_rng(1)
+    solved = 0
+    for _ in range(20):
+        start = set_constants(law.expr, rng.uniform(-3, 3, 4))
+        solved += fit_constants(start, train, Counter(1000))[1] < 1e-8
+    assert solved >= 14

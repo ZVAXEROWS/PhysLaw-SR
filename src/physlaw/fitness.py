@@ -40,7 +40,7 @@ class FitnessConfig:
     w_accuracy: float = 0.6
     w_generalization: float = 0.4
     w_physics: float = 0.0  # PhysicsScore arrives with constraints in phase 2
-    lambda0: float = 0.2
+    lambda0: float = 0.6
     decay: float = 3.0
     lambda_fixed: float = 0.05
     max_size: int = 30

@@ -45,8 +45,8 @@ def test_constant_target_is_finite():
 
 
 def test_lambda_decays():
-    assert lambda_at(0.0, CFG) == pytest.approx(0.2)
-    assert lambda_at(1.0, CFG) == pytest.approx(0.2 * math.exp(-3))
+    assert lambda_at(0.0, CFG) == pytest.approx(CFG.lambda0)
+    assert lambda_at(1.0, CFG) == pytest.approx(CFG.lambda0 * math.exp(-CFG.decay))
 
 
 def test_penalized_is_bounded_and_prefers_small():

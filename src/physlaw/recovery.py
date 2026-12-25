@@ -12,6 +12,7 @@ from physlaw.tasks import Law, Split
 
 MAX_TEST_NMSE = 1e-2
 CONSTANT_RTOL = 1e-2
+MERGE_RTOL = 1e-4  # terms this alike are one term split in two
 EXPONENT_SNAP = 1e-3
 MAX_SNAPPED_EXPONENT = 6  # larger integer powers of sums would explode on expansion
 NEGLIGIBLE_TERM = 1e-3
@@ -55,7 +56,7 @@ def _normal(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
     )
     e = sp.expand(e)
     e = e.replace(lambda p: p.is_Pow and p.exp.is_Float, _snap_exponent)
-    e = sp.powsimp(sp.expand(e))
+    e = _merge_like_terms(sp.powsimp(sp.expand(e)))
     return _drop_negligible(e, x, points)
 
 
@@ -70,6 +71,22 @@ def _snap_exponent(p: sp.Pow) -> sp.Expr:
     if abs(n) <= MAX_SNAPPED_EXPONENT and abs(float(p.exp) - n) <= EXPONENT_SNAP:
         return p.base**n
     return p
+
+
+def _merge_like_terms(e: sp.Expr) -> sp.Expr:
+    """Add up terms such as 9 exp(-1.499999 x) and -4 exp(-1.500001 x)."""
+    if not e.is_Add:
+        return e
+    merged: list[list[sp.Expr]] = []
+    for term in e.args:
+        c, rest = term.as_coeff_Mul()
+        for m in merged:
+            if _same(m[1], rest, MERGE_RTOL):
+                m[0] += c
+                break
+        else:
+            merged.append([c, rest])
+    return sp.Add(*(c * rest for c, rest in merged))
 
 
 def _drop_negligible(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
@@ -89,22 +106,24 @@ def _magnitude(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> np.ndarray:
         return np.broadcast_to(np.abs(sp.lambdify(x, e, "numpy")(points)), points.shape)
 
 
-def _close(a: sp.Expr, b: sp.Expr) -> bool:
+def _close(a: sp.Expr, b: sp.Expr, rtol: float) -> bool:
     if not (a.is_real and b.is_real and a.is_finite and b.is_finite):
         return False
-    return math.isclose(float(a), float(b), rel_tol=CONSTANT_RTOL)
+    return math.isclose(float(a), float(b), rel_tol=rtol)
 
 
-def _same(a: sp.Expr, b: sp.Expr) -> bool:
+def _same(a: sp.Expr, b: sp.Expr, rtol: float = CONSTANT_RTOL) -> bool:
     if a.is_number and b.is_number:
-        return _close(a, b)
+        return _close(a, b, rtol)
     (ca, ra), (cb, rb) = a.as_coeff_Mul(), b.as_coeff_Mul()
     if ca != 1 or cb != 1:
-        return _close(ca, cb) and _same(ra, rb)
+        return _close(ca, cb, rtol) and _same(ra, rb, rtol)
     if a.func != b.func or len(a.args) != len(b.args):
         return False
     if a.is_Add or a.is_Mul:
         if len(a.args) > MAX_UNORDERED_ARGS:
             return False
-        return any(all(map(_same, a.args, p)) for p in itertools.permutations(b.args))
-    return all(map(_same, a.args, b.args))
+        orders = itertools.permutations(b.args)
+    else:
+        orders = [b.args]
+    return any(all(_same(i, j, rtol) for i, j in zip(a.args, p)) for p in orders)
