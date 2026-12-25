@@ -28,7 +28,7 @@ The project must answer one question: *does the LLM allocate budget better than 
 | 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The LLM client is built and tested with a fake one. Paid calls are cancelled, so the LLM was never tested |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | Not started |
 
-So **there is no LLM in the code yet**. Experiment A (section 5) is a side project next to these phases.
+So **no LLM has been asked anything yet**. The code for a free [pilot with a local model](phase-4-local-pilot.md) is ready and tested with a fake server. Experiment A (section 5) is a side project next to these phases.
 
 ## 2. Concepts to study
 
