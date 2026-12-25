@@ -166,6 +166,10 @@ CANDIDATES: dict[str, tuple[Law, ...]] = {
         Law("pow_decay", _over(const(5.0), _sum(const(1.0), _power(1.5)))),
         Law("pow_two", _minus(_power(2.4), _times(3.0, _power(1.5)))),
         Law("pow_offset", _minus(const(5.0), _times(3.0, _power(-0.7)))),
+        Law("pow_x_over", _over(_times(4.0, X), _sum(const(2.0), _power(1.6)))),
+        Law("pow_times_line", _times(0.5, _power(1.5), _minus(const(5.0), X))),
+        Law("pow_up_and_down", _sum(_times(2.0, _power(0.6)), _times(3.0, _power(-1.4)))),
+        Law("pow_minus_line", _minus(_times(0.4, _power(2.3)), X)),
     ),
     "logarithmic": (
         Law("log_square", _sum(_times(0.5, _XX), _times(3.0, _LOG))),
@@ -174,6 +178,9 @@ CANDIDATES: dict[str, tuple[Law, ...]] = {
         Law("log_ratio", _over(_times(5.0, _LOG), _sum(const(1.0), X))),
         Law("log_of_square", _times(3.0, node("log", _sum(const(1.0), _XX)))),
         Law("log_times_line", _times(_minus(X, const(3.0)), _LOG)),
+        Law("log_over_square", _over(_times(4.0, _LOG), _sum(const(2.0), _XX))),
+        Law("log_over_x_line", _sum(_over(_times(2.0, _LOG), X), X)),
+        Law("log_x_log_x", _sum(_minus(_times(X, _LOG), _times(2.0, X)), const(3.0))),
     ),
     "polynomial": (
         Law(
@@ -191,6 +198,18 @@ CANDIDATES: dict[str, tuple[Law, ...]] = {
         ),
         Law("poly_two_factors", _times(0.2, _minus(_XX, const(4.0)), _minus(X, const(3.0)))),
         Law("poly_cubic_line", _sum(_minus(_times(0.1, _times(_XX, X)), X), const(2.0))),
+        Law(
+            "poly_quartic_cubic",
+            _sum(_minus(_times(0.05, _times(_XX, _XX)), _times(0.3, _times(_XX, X))), const(2.0)),
+        ),
+        Law("poly_factored_line", _sum(_times(0.2, _times(_XX, _minus(const(4.0), X))), X)),
+        Law(
+            "poly_quintic",
+            _sum(
+                _minus(_times(0.02, _times(_times(_XX, _XX), X)), _times(0.4, _times(_XX, X))),
+                _times(3.0, X),
+            ),
+        ),
     ),
     "logistic": (
         Law("logistic_line", _sum(_logistic(const(3.0), 1.0, 15.0, -2.0), _times(0.4, X))),
@@ -199,6 +218,14 @@ CANDIDATES: dict[str, tuple[Law, ...]] = {
         Law("logistic_falling", _sum(const(1.0), _logistic(const(4.0), 1.0, 0.02, 1.5))),
         Law("logistic_offset", _sum(_logistic(const(6.0), 2.0, 9.0, -1.8), const(1.0))),
         Law("logistic_peak", _logistic(_XX, 1.0, 0.05, 1.3)),
+        Law("logistic_x_below", _over(const(8.0), _sum(X, _times(12.0, _scaled_exp(-1.5))))),
+        Law("logistic_square_below", _over(const(8.0), _sum(_XX, _times(12.0, _scaled_exp(-1.0))))),
+        Law(
+            "logistic_line_below",
+            _over(const(6.0), _sum(const(1.0), X, _times(0.1, node("exp", X)))),
+        ),
+        Law("logistic_line_above", _logistic(_minus(const(6.0), X), 1.0, 15.0, -2.0)),
+        Law("logistic_x_falling", _logistic(_times(4.0, X), 1.0, 0.05, 1.2)),
     ),
 }
 

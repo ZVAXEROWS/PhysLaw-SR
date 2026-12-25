@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from physlaw.portfolio import Portfolio
-from physlaw.screen import assign, ceiling, keep, run_split
+from physlaw.screen import assign, ceiling, keep, main, run_split
 from physlaw.tasks import LAWS, USED, make_data
 
 GOOD = dict(recognized=True, ceiling=4, round_one=2, equal=6, favored=2)
@@ -66,3 +66,25 @@ def test_run_split_equal_arms(split, own):
 def test_run_split_rejects_an_unknown_split():
     with pytest.raises(ValueError):
         run_split("exp_line", "expnential", seed=0, noise=0.0, budget=3000)
+
+
+SEEDS = ["--seeds", *map(str, range(9900, 9908))]
+
+
+def test_command_screens_only_the_named_laws_and_puts_them_after_the_kept_ones(capsys):
+    args = [*SEEDS, "--budget", "300", "--jobs", "8"]
+    code = main([*args, "--laws", "pow_x_over", "--kept", "pow_decay", "pow_inverse_line"])
+    out = capsys.readouterr().out
+    screened = [line.split()[0] for line in out.splitlines()[1:] if line.endswith(("keep", "drop"))]
+    assert screened == ["pow_x_over"]
+    assert "power: 2 kept: pow_inverse_line, pow_decay" in out  # candidate order
+    assert code == 1 and "STOP" in out
+
+
+@pytest.mark.parametrize(
+    "names",
+    [["--laws", "nonsense"], ["--kept", "nonsense"], ["--laws", "pow_two", "--kept", "pow_two"]],
+)
+def test_command_rejects_unknown_or_repeated_laws(names):
+    with pytest.raises(SystemExit):
+        main([*SEEDS, "--budget", "300", *names])

@@ -74,6 +74,10 @@ CANDIDATE_FORMULAS = {
         "pow_decay": lambda x: 5 / (1 + x**1.5),
         "pow_two": lambda x: x**2.4 - 3 * x**1.5,
         "pow_offset": lambda x: 5 - 3 * x**-0.7,
+        "pow_x_over": lambda x: 4 * x / (2 + x**1.6),
+        "pow_times_line": lambda x: 0.5 * x**1.5 * (5 - x),
+        "pow_up_and_down": lambda x: 2 * x**0.6 + 3 * x**-1.4,
+        "pow_minus_line": lambda x: 0.4 * x**2.3 - x,
     },
     "logarithmic": {
         "log_square": lambda x: 0.5 * x**2 + 3 * np.log(x),
@@ -82,6 +86,9 @@ CANDIDATE_FORMULAS = {
         "log_ratio": lambda x: 5 * np.log(x) / (1 + x),
         "log_of_square": lambda x: 3 * np.log(1 + x**2),
         "log_times_line": lambda x: (x - 3) * np.log(x),
+        "log_over_square": lambda x: 4 * np.log(x) / (2 + x**2),
+        "log_over_x_line": lambda x: 2 * np.log(x) / x + x,
+        "log_x_log_x": lambda x: x * np.log(x) - 2 * x + 3,
     },
     "polynomial": {
         "poly_cubic": lambda x: 0.2 * x**3 - 1.5 * x**2 + 3 * x,
@@ -90,6 +97,9 @@ CANDIDATE_FORMULAS = {
         "poly_three_roots": lambda x: 0.3 * (x - 1) * (x - 3) * (x - 5),
         "poly_two_factors": lambda x: 0.2 * (x**2 - 4) * (x - 3),
         "poly_cubic_line": lambda x: 0.1 * x**3 - x + 2,
+        "poly_quartic_cubic": lambda x: 0.05 * x**4 - 0.3 * x**3 + 2,
+        "poly_factored_line": lambda x: 0.2 * x**2 * (4 - x) + x,
+        "poly_quintic": lambda x: 0.02 * x**5 - 0.4 * x**3 + 3 * x,
     },
     "logistic": {
         "logistic_line": lambda x: 3 / (1 + 15 * np.exp(-2 * x)) + 0.4 * x,
@@ -98,6 +108,11 @@ CANDIDATE_FORMULAS = {
         "logistic_falling": lambda x: 1 + 4 / (1 + 0.02 * np.exp(1.5 * x)),
         "logistic_offset": lambda x: 6 / (2 + 9 * np.exp(-1.8 * x)) + 1,
         "logistic_peak": lambda x: x**2 / (1 + 0.05 * np.exp(1.3 * x)),
+        "logistic_x_below": lambda x: 8 / (x + 12 * np.exp(-1.5 * x)),
+        "logistic_square_below": lambda x: 8 / (x**2 + 12 * np.exp(-x)),
+        "logistic_line_below": lambda x: 6 / (1 + x + 0.1 * np.exp(x)),
+        "logistic_line_above": lambda x: (6 - x) / (1 + 15 * np.exp(-2 * x)),
+        "logistic_x_falling": lambda x: 4 * x / (1 + 0.05 * np.exp(1.2 * x)),
     },
 }
 
