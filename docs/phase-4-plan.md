@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot is cancelled: this is a self-experiment and nothing will be paid. Stage D as planned needs paid calls, so it is cancelled too. No LLM was called.**
+Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot is cancelled: this is a self-experiment and nothing will be paid. Stage D as planned needs paid calls, so it is cancelled too. A free pilot with a local model was built and then skipped. No LLM gave advice on any pilot question. The final test without an LLM is planned in [phase-4-final-test.md](phase-4-final-test.md).**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -268,7 +268,7 @@ best now. Do not propose a formula.
 
 ### Built and reviewed, not run
 
-**Cancelled before any call, because of cost.** This is not a negative result: whether LLM advice helps was not tested. A free pilot with a model on this computer is proposed in [phase-4-local-pilot.md](phase-4-local-pilot.md).
+**Cancelled before any call, because of cost.** This is not a negative result: whether LLM advice helps was not tested. A free pilot with a model on this computer was built, tried on five throwaway questions and then skipped: [phase-4-local-pilot.md](phase-4-local-pilot.md).
 
 `llm.py` is the client and `pilot.py` the command. It is tested only with fake clients, and with the official package on a transport that has no network. Nothing was sent to the model.
 
@@ -309,6 +309,8 @@ Also fixed: the reported correlation uses `s` as the design defines it, and test
 The stricter rule asks whether the signal would hold for other laws, but it misses a weak advisor more often. The verdict uses laws and seeds. The seeds-only interval is printed for information and decides nothing.
 
 ## Stage D: final test
+
+**Replaced by [phase-4-final-test.md](phase-4-final-test.md),** which has no LLM arms. The text below is the original plan and stays as a record.
 
 First tune LLM only and Combined, on the same seeds and with the same number of settings as in stage B. Commit all settings, then run once:
 

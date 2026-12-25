@@ -25,10 +25,10 @@ The project must answer one question: *does the LLM allocate budget better than 
 | 1 | One search population | Done |
 | 2 | Fingerprint, operator weights, constraints | Built, but it failed both of its tests, so its parts are off by default. See the [first](phase-2-plan.md#gate-result-fail) and [second](phase-2-hard-laws-test.md#result-fail) result |
 | 3 | Parallel populations, budget by formula | Built, but its gate failed. See the [phase 3 result](phase-3-plan.md#gate-result-fail). A [second test](phase-3-own-operators-test.md#result-pass), with own operators per family, passed |
-| 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The LLM client is built and tested with a fake one. Paid calls are cancelled, so the LLM was never tested |
+| 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The LLM client is built and tested with a fake one. Paid calls are cancelled and the local pilot was skipped, so LLM advice stays untested. Next: [final test without an LLM](phase-4-final-test.md), planned |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | Not started |
 
-So **no LLM has been asked anything yet**. The code for a free [pilot with a local model](phase-4-local-pilot.md) is ready and tested with a fake server. Experiment A (section 5) is a side project next to these phases.
+So **no LLM has allocated any budget yet**. A small local model answered five throwaway questions to measure its speed, and the [pilot](phase-4-local-pilot.md) was then skipped. Experiment A (section 5) is a side project next to these phases.
 
 ## 2. Concepts to study
 
