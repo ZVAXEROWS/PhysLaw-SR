@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **waiting for approval. Nothing is built, no search was run and no LLM was called to prepare it.**
+Status: **stage A approved and in progress. The first screening left four families short of laws, so the balance gate has not run. No LLM was called.**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -60,6 +60,37 @@ A law belongs to a family when it contains that family's core shape and no other
 The rules never compare Oracle with Uniform, so laws are not chosen for showing a gain.
 
 **Split:** per family, the first two kept laws are **development** laws and the next two that are allowed are **test** laws. Test laws are then not run again until stage D. If a family has fewer than four, stop and bring new candidates to you.
+
+### Screening result: stopped, four families are short
+
+Seeds 6000–6007, 496 runs, none undecided. Full table: `results/phase-4-screening.txt`.
+
+| Family | Kept | Needed | Missing test laws |
+|---|---|---|---|
+| Exponential | 6 of 7 | 4 | 0 |
+| Power | 3 of 6 | 4 | 1 |
+| Logarithmic | 3 of 6 | 4 | 1 |
+| Polynomial | 3 of 6 | 4 | 1 |
+| Logistic | 2 of 6 | 4 | 2 |
+
+- The ten **development laws are settled** (`BALANCED_DEV`), because each family has its first two. Only test laws are missing.
+- Logistic laws failed mostly because 1% noise hides their constants: four of six got 0 of 8 with the correct formula.
+- The other dropped laws were mostly too easy: the equal split already solved 7 or 8 of 8.
+
+### Second candidate list (waiting for approval, not screened)
+
+Added after the kept laws, in this order, with the same rules, seeds and budget: 15 laws, 240 runs. Laws already kept or dropped are not run again, so the development laws cannot change.
+
+| Family | New candidates |
+|---|---|
+| Power | `4x/(2 + x^1.6)`, `0.5x^1.5(5 − x)`, `2x^0.6 + 3x^(−1.4)`, `0.4x^2.3 − x` |
+| Logarithmic | `4·log(x)/(2 + x²)`, `2·log(x)/x + x`, `x·log(x) − 2x + 3` |
+| Polynomial | `0.05x⁴ − 0.3x³ + 2`, `0.2x²(4 − x) + x`, `0.02x⁵ − 0.4x³ + 3x` |
+| Logistic | `8/(x + 12e^(−1.5x))`, `8/(x² + 12e^(−x))`, `6/(1 + x + 0.1e^x)`, `(6 − x)/(1 + 15e^(−2x))`, `4x/(1 + 0.05e^(1.2x))` |
+
+They were chosen without any search. Each was checked only for rules 1 and 2, on seeds 9900–9923, and more laws were tried than are listed. Laws with the same form as a development law were left out, except the last logistic one, which is there as a reserve. Several logistic laws have `x` in the denominator beside the exponential, so "logistic" here means a fraction with an exponential in its denominator, as in the code.
+
+If a family is still short after this, stop again.
 
 **Gate A,** development laws, seeds 6100–6115, clean and 1% noise, 100,000 evaluations: today's Uniform, plus own operators with each of the five families favored on every law. 1,920 runs, about 65 minutes.
 
