@@ -173,3 +173,9 @@ def test_final_refuses_arms_without_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(phase4, "TUNED", {})
     with pytest.raises(SystemExit):
         main(["final", "--arms", "softmax", "--seeds", "1", "--log", str(tmp_path / "f")])
+
+
+def test_tuned_settings_are_on_the_grid():
+    softmax, rule = phase4.TUNED["softmax"], phase4.TUNED["rule"]
+    assert softmax == Settings(0.4, 0.25) and softmax in grid("softmax")
+    assert rule == Settings(0.4, 0.25, 6.0) and rule in grid("rule", softmax.tau)

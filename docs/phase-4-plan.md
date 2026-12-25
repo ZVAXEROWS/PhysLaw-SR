@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stage A done, balance gate PASS. Stages B, C and D are not approved yet. No LLM was called.**
+Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. Stages C and D are not approved yet. No LLM was called.**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -186,6 +186,40 @@ All arms from `uniform_own` down use own operators, share data and seeds, and ar
 
 Highest pooled recovery wins. On a tie, take the larger `ε`, then the larger `τ`, then the smaller `β`. Shuffled reuses Combined's setting, as the design requires. `β·τ` crosses 1.25, the point where advice can overturn a clear leader.
 
+### Tuning result
+
+960 runs with the code of commit `512a30e`, none undecided. The rule was committed first, in `af762f0`. Recovered of 80 runs:
+
+| Softmax | `ε` = 0.2 | `ε` = 0.4 |
+|---|---|---|
+| `τ` = 0.25 | 34 | **37** |
+| `τ` = 0.5 | 32 | 36 |
+| `τ` = 1 | 32 | 33 |
+
+| Rule, `τ` = 0.25 | `ε` = 0.2 | `ε` = 0.4 |
+|---|---|---|
+| `β·τ` = 0.75 | 30 | 33 |
+| `β·τ` = 1.5 | 30 | **35** |
+| `β·τ` = 3 | 31 | 34 |
+
+**Fixed for stage D:** Softmax `ε = 0.4, τ = 0.25`; Rule `ε = 0.4, τ = 0.25, β = 6`. They are in `TUNED`. LLM only and Combined are tuned in stage D; Combined uses `τ = 0.25`.
+
+How to read it:
+
+- **The settings are close.** With 80 runs each, gaps of a few runs are mostly chance, and 37 against 35 does not show that Softmax beats Rule. The best of six is also a little too optimistic.
+- **The larger floor won in all six pairs.** It spreads the budget more evenly, so the scores are followed with caution. It is also the edge of the grid, as is `τ = 0.25`. The grid is not extended, because it was fixed in advance and every arm gets six settings.
+- **Little of the budget reaches the right family:** 29% with the chosen Softmax and 27% with the chosen Rule. An equal split gives 20%, the Oracle 84%.
+- **The rule is a weak advisor.** At round 2 its highest advice names the right family in 27% of 80 cases (95% interval 20% to 35%, chance 20%). The best score does so in 28% (16% to 39%). The rule gives no advice in 22 of the 80. This was looked at after tuning, and the rule stays as it is.
+- **Not measured here:** both equal splits. These seeds do not show whether Softmax or Rule beats them.
+
+All 960 logged advice vectors were recalculated separately from the logged evidence, with no mismatch. Files: `results/phase-4-tune-softmax.*`, `results/phase-4-tune-rule.*`.
+
+Choices the plan left open, fixed before tuning:
+
+- Residual spread and neighbor correlation are taken around zero, so a constant offset counts as structure.
+- Reading residuals for the advice is not charged to the budget: 10 predictions of 100,000. Otherwise Combined with zero advice would not equal Softmax run for run.
+- `final` uses development laws, as a rehearsal, unless `--final` is given.
+
 ## Stage C: LLM pilot
 
 **The question:** does the advice name the correct family more often than chance? If not, the full test could only cost money.
@@ -320,8 +354,8 @@ At $4 per million input tokens and $20 per million output tokens, with about 1,5
 
 **Produces:** `Evidence` (frozen, JSON-ready); `gather(train: Split, populations) -> Evidence`; `rule_advice(e: Evidence) -> np.ndarray`.
 
-- [ ] Failing tests: scaling the residuals of one family by 1,000 gives identical evidence; no field name or value holds fitness, a formula or an evaluation count; changing validation, holdout or test data changes nothing; a population without a formula and all-zero residuals give valid JSON without NaN; rule advice on hand-written correlations; all zeros when the range is below 0.1.
-- [ ] Implement, run the whole suite, commit `add advice input and frozen rule`.
+- [x] Failing tests: scaling the residuals of one family by 1,000 gives identical evidence; no field name or value holds fitness, a formula or an evaluation count; changing validation, holdout or test data changes nothing; a population without a formula and all-zero residuals give valid JSON without NaN; rule advice on hand-written correlations; all zeros when the range is below 0.1.
+- [x] Implement, run the whole suite, commit `add advice input and frozen rule`.
 
 ### Task 4 (B): Arms
 
@@ -329,8 +363,8 @@ At $4 per million input tokens and $20 per million output tokens, with about 1,5
 
 **Produces:** `Portfolio(..., advise: Callable[[Evidence], np.ndarray] | None = None, advise_at: tuple[int, ...] = (2, 5))`; `RoundLog.advice`; `verdict(interval, delta) -> str` with the four rows of the design; commands `tune` and `final`.
 
-- [ ] Failing tests: a pinned hash for the portfolio without advice; all own-operator arms are identical through round 1; advice is asked for exactly twice and kept in between; Shuffled uses one permutation per run; Combined with zero advice equals Softmax run for run; `verdict` for every row, including a win inside ±δ; the command refuses test laws without `--final`.
-- [ ] Implement, run the whole suite, commit. Tune Softmax and Rule, record and commit the settings.
+- [x] Failing tests: a pinned hash for the portfolio without advice; all own-operator arms are identical through round 1; advice is asked for exactly twice and kept in between; Shuffled uses one permutation per run; Combined with zero advice equals Softmax run for run; `verdict` for every row, including a win inside ±δ; the command refuses test laws without `--final`.
+- [x] Implement, run the whole suite, commit. Tune Softmax and Rule, record and commit the settings.
 
 ### Task 5 (C): LLM client and pilot
 

@@ -59,7 +59,10 @@ class Settings:
 
 
 # Chosen by `tune` on the development laws. Shuffled takes the setting of combined.
-TUNED: dict[str, Settings] = {}
+TUNED: dict[str, Settings] = {
+    "softmax": Settings(0.4, 0.25),
+    "rule": Settings(0.4, 0.25, 6.0),
+}
 
 
 def grid(arm: str, tau: float | None = None) -> list[Settings]:
