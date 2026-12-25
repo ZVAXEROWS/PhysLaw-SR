@@ -228,7 +228,7 @@ Choices the plan left open, fixed before tuning:
 - Ask 32 of them a second time, to see how stable the answers are.
 - **Accuracy** is how often the highest advice goes to the correct family. Ties are split.
 
-**Go on only if** the 95% interval of accuracy − 20% is entirely above 0. The set is balanced, so any constant answer scores exactly 20%.
+**Go on only if** the 95% interval of accuracy − 20% is entirely above 0, with both laws and seeds resampled. (Changed from seeds only, approved after the review and before any pilot data.) The set is balanced, so any constant answer scores exactly 20%.
 
 Also reported, without deciding anything: accuracy of the rule and of the best score, the correlation between `a` and `s`, accuracy per family, and the cost per call.
 
@@ -289,13 +289,13 @@ One fresh review of stages B and C found nothing critical and three important pr
 |---|---|
 | The package's own retries were not counted, so spending could pass the cap | Fixed: they are switched off, and every try is recorded |
 | Some errors were reported as "sign in first, nothing was sent", even after a paid answer | Fixed |
-| The pass rule can be passed by luck, see below | **Open: decide before the pilot** |
+| The pass rule can be passed by luck, see below | Fixed: the stricter rule was approved |
 
 Also fixed: the reported correlation uses `s` as the design defines it, and tests now pin the verdict and the 95% level.
 
-**The open question.** The rule resamples seeds but keeps the ten laws. An advisor that ties each law to one family for a wrong reason is then right on some laws by luck. Simulated chance to pass:
+**Why the pass rule changed.** The first version resampled seeds but kept the ten laws. An advisor that ties each law to one family for a wrong reason is then right on some laws by luck. Simulated chance to pass:
 
-| Advisor | Seeds only (current) | Laws and seeds |
+| Advisor | Seeds only (before) | Laws and seeds (now) |
 |---|---|---|
 | Random answers | 3% | 0.2% |
 | One random fixed family per law | 33% | 0.2% |
@@ -304,7 +304,7 @@ Also fixed: the reported correlation uses `s` as the design defines it, and test
 | Accuracy 40%, spread 0.3 | 96% | 60% |
 | Accuracy 50%, spread 0.3 | 100% | 91% |
 
-The stricter rule asks whether the signal would hold for other laws, but it misses a weak advisor more often. The command prints both intervals; the verdict uses seeds only until this is decided.
+The stricter rule asks whether the signal would hold for other laws, but it misses a weak advisor more often. The verdict uses laws and seeds. The seeds-only interval is printed for information and decides nothing.
 
 ## Stage D: final test
 

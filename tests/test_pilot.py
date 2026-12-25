@@ -202,3 +202,10 @@ def test_resampling_laws_sees_an_advisor_that_is_right_on_three_laws_only():
     assert mean == pytest.approx(0.1) and low < -0.1
     perfect = dict.fromkeys(right, 1.0)
     assert accuracy_interval(perfect, over_laws=True) == pytest.approx((0.8, 0.8, 0.8))
+
+
+def test_being_right_on_three_laws_by_luck_does_not_pass(capsys):
+    lucky = list(BALANCED_DEV)[:3]
+    rows = [r | {"right": float(r["law"] in lucky)} for r in report_rows(0.0, 0.0)]
+    assert not pilot._report(rows, SimpleNamespace(failed=lambda: 0, spent=lambda: 1.0))
+    assert "decides" in capsys.readouterr().out.strip().splitlines()[-1]

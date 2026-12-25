@@ -123,10 +123,10 @@ def _report(rows: list[dict], advisor: Advisor) -> bool:
           f"${advisor.spent() / (len(rows) + len(twice)):.4f} per question\n")
 
     for name, label in (("rule_right", "rule"), ("score_right", "best score")):
-        _print_interval(label, accuracy_interval(right(name)))
-    _print_interval("model, laws resampled too", accuracy_interval(right("right"), over_laws=True))
-    interval = accuracy_interval(right("right"))
-    _print_interval("model", interval)
+        _print_interval(label, accuracy_interval(right(name), over_laws=True))
+    _print_interval("model, for these ten laws only", accuracy_interval(right("right")))
+    interval = accuracy_interval(right("right"), over_laws=True)
+    _print_interval("model, which decides", interval)
     return above_zero(interval)
 
 
