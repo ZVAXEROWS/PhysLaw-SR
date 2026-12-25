@@ -23,7 +23,7 @@ The project must answer one question: *does the LLM allocate budget better than 
 | Phase | Builds | Status |
 |---|---|---|
 | 1 | One search population | Done |
-| 2 | Fingerprint, operator weights, constraints | Built, but its gate failed. See the [phase 2 plan](phase-2-plan.md#gate-result-fail) |
+| 2 | Fingerprint, operator weights, constraints | Built, but it failed both of its tests, so its parts are off by default. See the [first](phase-2-plan.md#gate-result-fail) and [second](phase-2-hard-laws-test.md#result-fail) result |
 | 3 | Parallel populations, budget by formula | Not started |
 | 4 | LLM allocator and the main ablation | Not started |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | Not started |

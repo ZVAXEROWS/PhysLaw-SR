@@ -1,6 +1,6 @@
 # Phase 2 test on harder laws
 
-Status: **waiting for approval. Not run, and its code is not written.** The failed gate in the [phase 2 plan](phase-2-plan.md#gate-result-fail) stays on record whatever happens here.
+Status: **approved, run once, FAIL.** See [the result](#result-fail). The sections before the result are as approved. The failed gate in the [phase 2 plan](phase-2-plan.md#gate-result-fail) stays on record whatever happens here.
 
 ## Why harder laws
 
@@ -76,6 +76,32 @@ No seeds are added afterwards, and there is no third test of these same parts.
 | Fail | Off by default | Off by default |
 
 Either way the code stays, both parts remain available as options, and phase 3 starts next. Phase 3 uses these six laws as development tasks. They must not be reused as unseen test laws in phase 4.
+
+## Result: FAIL
+
+336 searches, code at commit `de68025`, exactly as approved. Full output: [results/phase-2-hard-laws.txt](../results/phase-2-hard-laws.txt).
+
+| `both` against `phase1` | Result | 97.5% interval | Needed |
+|---|---|---|---|
+| Evaluations, clean data | 1.10 | 0.91 to 1.34 | all below 1 |
+| Recovery, 1% noise | +0.04 | −0.08 to +0.15 | all above 0 |
+
+Recovered runs of 14 (`phase1` / `both`):
+
+| Law | Clean | 1% noise |
+|---|---|---|
+| Power + log | 10 / 12 | 3 / 2 |
+| Hill | 12 / 12 | 4 / 5 |
+| Gaussian | 11 / 14 | 7 / 7 |
+| Two exponentials | 6 / 0 | 1 / 0 |
+| Logistic | 7 / 6 | 1 / 3 |
+| Exponential + linear | 14 / 13 | 11 / 13 |
+
+- **No measurable gain.** On clean data the interval excludes a speedup larger than about 9%. At 1% noise the interval is wide, so a small gain or loss in recovery is still possible.
+- **Two exponentials, 6 against 0:** the rule does not reject the answer. All six formulas that `phase1` recovered obey it. The rule rejects about 30% of the formulas the search scores on this law, which changes its path. This is one law of six, noticed after the run, so it could be chance.
+- **Fingerprint:** "unclear" in 165 of 168 datasets, so `both` tested the constraints almost alone, as expected.
+
+**Decision, as fixed in advance:** operator weights and constraints are both off by default and stay available as options. There is no third test. Phase 3 is next and uses these six laws.
 
 ## Code needed
 

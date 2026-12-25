@@ -53,8 +53,8 @@ Log every prompt, response, `s_i`, `a_i` and `w_i`. Also log the correlation bet
 ## 3. The six layers
 
 1. **Fingerprint.** f', f'', FFT and log-log features. Smooth before differentiating, because noise ruins raw f''.
-2. **Search space.** Builds operator weights from the fingerprint. Unlikely operators become 10 times rarer but are never removed, since a wrongly removed operator makes the law unreachable. It logs the reason for each weight. The weights are shared, but each population always keeps full weight on the operators that define its family, so k stays constant across tasks. **[call]**
-3. **Constraints.** Hard rejection for broken domain laws, checked on a numeric grid. Constraints come from the task definition, never from the LLM. **[call]**
+2. **Search space.** Builds operator weights from the fingerprint. Unlikely operators become 10 times rarer but are never removed, since a wrongly removed operator makes the law unreachable. It logs the reason for each weight. The weights are shared, but each population always keeps full weight on the operators that define its family, so k stays constant across tasks. **[call]** **Off by default:** it showed no measurable gain in [phase 2](phase-2-hard-laws-test.md#result-fail).
+3. **Constraints.** Hard rejection for broken domain laws, checked on a numeric grid. Constraints come from the task definition, never from the LLM. **[call]** **Off by default:** it showed no measurable gain in [phase 2](phase-2-hard-laws-test.md#result-fail).
 4. **Evolution.** k populations plus the allocator. No migration between populations in the main ablation. **[call]**
 5. **Structural editor.** The LLM picks from a fixed list: replace an operator, wrap a node, delete a subtree, insert a small subtree. Code validates and applies the edit, then normal fitness judges it. An insert is capped below the size of the smallest target law, and total LLM-inserted nodes are capped per lineage, so repeated edits cannot assemble a full equation. **[call]**
 6. **Fitness.** Accuracy + PhysicsScore + Generalization + Simplicity. PhysicsScore covers soft preferences only; hard violations never reach it. **[call]**
