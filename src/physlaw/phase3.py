@@ -80,13 +80,18 @@ def pooled_difference(
     }
 
 
+def _above_zero(interval: Interval) -> bool:
+    """A bound of exactly 0 fails, also when float averaging leaves it at about 1e-18."""
+    return interval[1] > 1e-9
+
+
 def gate_passes(oracle: Interval) -> bool:
-    return oracle[1] > 0
+    return _above_zero(oracle)
 
 
 def own_gate_passes(against_today: Interval, against_new: Interval) -> bool:
     """Beating only the new uniform could mean that own operators weakened it."""
-    return against_today[1] > 0 and against_new[1] > 0
+    return _above_zero(against_today) and _above_zero(against_new)
 
 
 def _left_family(log: list[RoundLog]) -> bool:

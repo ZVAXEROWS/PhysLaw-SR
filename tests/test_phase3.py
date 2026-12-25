@@ -145,3 +145,10 @@ def test_only_own_arms_use_own_operators(arm, own, monkeypatch):
 def test_own_and_first_gate_cannot_be_mixed():
     with pytest.raises(SystemExit):
         main("--seeds 1 --arms uniform oracle uniform_own oracle_own".split())
+
+
+def test_rounding_cannot_turn_a_zero_bound_into_a_pass():
+    yes, zero = (0.1, 0.003, 0.2), (0.066, 3.4e-18, 0.128)
+    assert not gate_passes(zero)
+    assert not own_gate_passes(zero, yes) and not own_gate_passes(yes, zero)
+    assert own_gate_passes(yes, yes)
