@@ -282,7 +282,7 @@ Recovered runs of 24, Uniform / Softmax / Oracle:
 
 A fresh review found no bug behind the failure. It repeated 12 gate runs exactly. It also found that logistic, last in the final round of every run, loses up to 0.6% of the budget. This is the same in all arms and too small to matter. The share figures in the saved text output include Hill; the ones above do not.
 
-**As fixed in advance:** phase 4 does not start on these tasks.
+**As fixed in advance:** phase 4 does not start on these tasks. (A later, separately approved test with [own operators per family](phase-3-own-operators-test.md#result-pass) passed.)
 
 ## Left out on purpose
 

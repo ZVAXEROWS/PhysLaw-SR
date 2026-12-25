@@ -24,7 +24,7 @@ The project must answer one question: *does the LLM allocate budget better than 
 |---|---|---|
 | 1 | One search population | Done |
 | 2 | Fingerprint, operator weights, constraints | Built, but it failed both of its tests, so its parts are off by default. See the [first](phase-2-plan.md#gate-result-fail) and [second](phase-2-hard-laws-test.md#result-fail) result |
-| 3 | Parallel populations, budget by formula | Built, but its gate failed. See the [phase 3 result](phase-3-plan.md#gate-result-fail). A [last test](phase-3-own-operators-test.md) is proposed |
+| 3 | Parallel populations, budget by formula | Built, but its gate failed. See the [phase 3 result](phase-3-plan.md#gate-result-fail). A [second test](phase-3-own-operators-test.md#result-pass), with own operators per family, passed |
 | 4 | LLM allocator and the main ablation | Not started |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | Not started |
 

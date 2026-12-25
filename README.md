@@ -27,12 +27,14 @@ Each phase has a pass rule and seeds fixed before it runs. Failed tests stay on 
 | Data fingerprint and domain constraints speed up the search | 320 | **Fail:** 0.66× evaluations, 97.5% interval 0.40 to 1.15 |
 | The same parts on six harder laws | 336 | **Fail:** 1.10×, 0.91 to 1.34 |
 | Favoring the correct hypothesis beats an equal split | 720 | **Fail:** +5 points recovery, 95% interval −3 to +14 |
+| The same, when each hypothesis searches mostly with its own operators | 1,200 | **Pass:** +12.5 points, 95% interval +6 to +19 |
 
 **What this shows so far**
 - On clean data, random formulas plus constant fitting solve four of the five simple laws before evolution starts. They cannot test evolution.
-- The hypotheses overlap: other populations often find a law before the "correct" one, which leaves little for allocation to gain.
+- When all hypotheses share the same operators, they overlap: other populations often find a law before the "correct" one, which leaves little for allocation to gain.
+- With their own operators, knowing the right hypothesis helps. The gain is measured against the stronger, original equal split. It is not general: on one of the four laws the result is worse.
 
-One more test is planned, with [families that search mostly with their own operators](docs/phase-3-own-operators-test.md).
+The "correct" hypothesis is given to the search in these tests, so they show an upper limit, not a working allocator. Next: whether a formula or an LLM can reach part of that gain, on a set of laws balanced across the hypotheses.
 
 ## Run it
 
@@ -50,4 +52,4 @@ The last command takes about a minute and prints the formulas it finds. At this 
 
 - [Design](docs/physlaw-sr-design.md): the architecture, the ablation and the rules for each phase
 - [Study guide](docs/study-guide.md): the concepts and a map of the code
-- Results in detail: [phase 2](docs/phase-2-plan.md#gate-result-fail), [harder laws](docs/phase-2-hard-laws-test.md#result-fail), [phase 3](docs/phase-3-plan.md#gate-result-fail)
+- Results in detail: [phase 2](docs/phase-2-plan.md#gate-result-fail), [harder laws](docs/phase-2-hard-laws-test.md#result-fail), [phase 3](docs/phase-3-plan.md#gate-result-fail), [own operators](docs/phase-3-own-operators-test.md#result-pass)
