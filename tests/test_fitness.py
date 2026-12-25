@@ -52,3 +52,8 @@ def test_lambda_decays():
 def test_penalized_is_bounded_and_prefers_small():
     assert penalized(0.0, 30, 0.2, CFG) == 0.0
     assert penalized(0.9, 5, 0.05, CFG) > penalized(0.9, 9, 0.05, CFG)
+
+
+def test_constant_target_with_rounding_noise_in_variance():
+    s = Split(np.arange(60.0), np.full(60, 0.1))
+    assert y_scale(s) == 1.0

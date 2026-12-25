@@ -54,7 +54,8 @@ def nmse(pred: np.ndarray, y: np.ndarray, scale: float) -> float:
 
 
 def y_scale(train: Split) -> float:
-    return float(np.var(train.y)) or 1.0
+    # np.var of equal values can be a tiny non-zero number, so test the range.
+    return float(np.var(train.y)) if np.ptp(train.y) > 0 else 1.0
 
 
 def accuracy(err: float) -> float:
