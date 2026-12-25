@@ -73,10 +73,10 @@ SEEDS = ["--seeds", *map(str, range(9900, 9908))]
 
 def test_command_screens_only_the_named_laws_and_puts_them_after_the_kept_ones(capsys):
     args = [*SEEDS, "--budget", "300", "--jobs", "8"]
-    code = main([*args, "--laws", "pow_x_over", "--kept", "pow_decay", "pow_inverse_line"])
+    code = main([*args, "--laws", "pow_minus_line", "--kept", "pow_decay", "pow_inverse_line"])
     out = capsys.readouterr().out
     screened = [line.split()[0] for line in out.splitlines()[1:] if line.endswith(("keep", "drop"))]
-    assert screened == ["pow_x_over"]
+    assert screened == ["pow_minus_line"]
     assert "power: 2 kept: pow_inverse_line, pow_decay" in out  # candidate order
     assert code == 1 and "STOP" in out
 

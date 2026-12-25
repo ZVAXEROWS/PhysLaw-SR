@@ -1,4 +1,4 @@
-"""Phase 4, stage A gate: on balanced laws, does knowing the family beat any fixed answer?"""
+"""Phase 4, stage A gate: on balanced laws, does favoring the right family beat one fixed family?"""
 
 import argparse
 import json

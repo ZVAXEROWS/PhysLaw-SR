@@ -117,6 +117,12 @@ PASS when both 95% intervals are entirely above 0:
 
 On FAIL, stop and report. No LLM is called.
 
+Fixed after the review and before the run:
+
+- **Undecided runs** count as misses. If there are any, the verdict stays provisional until those formulas are checked again from the log without the time limit.
+- **What PASS does not show:** that the right family beats an equal split with own operators. The gate has no such arm.
+- If the command crashes for a technical reason, it is run again with the same seeds, and this is recorded here.
+
 ## Stage B: arms that need no LLM
 
 | Arm | Weights from round 2 on |
