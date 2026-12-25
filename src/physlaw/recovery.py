@@ -1,0 +1,105 @@
+"""Symbolic recovery: the same formula after simplification, constants within 1%."""
+
+import itertools
+import math
+
+import numpy as np
+import sympy as sp
+
+from physlaw.expr import Node, evaluate
+from physlaw.fitness import nmse
+from physlaw.tasks import Law, Split
+
+MAX_TEST_NMSE = 1e-2
+CONSTANT_RTOL = 1e-2
+EXPONENT_SNAP = 1e-3
+MAX_SNAPPED_EXPONENT = 6  # larger integer powers of sums would explode on expansion
+NEGLIGIBLE_TERM = 1e-3
+MAX_UNORDERED_ARGS = 6
+
+_OPS = {
+    "add": lambda a, b: a + b,
+    "sub": lambda a, b: a - b,
+    "mul": lambda a, b: a * b,
+    "div": lambda a, b: a / b,
+    "pow": lambda a, b: a**b,
+    "exp": sp.exp,
+    "log": sp.log,
+}
+
+
+def is_recovered(e: Node, law: Law, test: Split) -> bool:
+    scale = float(np.var(test.y)) if np.ptp(test.y) > 0 else 1.0
+    if not nmse(evaluate(e, test.x), test.y, scale) <= MAX_TEST_NMSE:
+        return False
+    x = sp.Symbol("x", real=True, positive=True if test.x.min() > 0 else None)
+    found, target = _to_sympy(e, x), _to_sympy(law.expr, x)
+    return any(
+        _same(form(found, x, test.x), form(target, x, test.x))
+        for form in (_normal, _normal_reciprocal)
+    )
+
+
+def _to_sympy(e: Node, x: sp.Symbol) -> sp.Expr:
+    if e.op == "x":
+        return x
+    if e.op == "const":
+        return sp.Float(e.value)
+    return _OPS[e.op](*(_to_sympy(c, x) for c in e.children))
+
+
+def _normal(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
+    e = e.replace(
+        lambda p: p.is_Pow and p.base.is_positive and p.base.is_number and p.exp.has(x),
+        lambda p: sp.exp(sp.expand(p.exp * sp.log(p.base))),
+    )
+    e = sp.expand(e)
+    e = e.replace(lambda p: p.is_Pow and p.exp.is_Float, _snap_exponent)
+    e = sp.powsimp(sp.expand(e))
+    return _drop_negligible(e, x, points)
+
+
+def _normal_reciprocal(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
+    """Turns laws with a sum in the denominator, such as the logistic, into plain sums."""
+    top, bottom = (_normal(part, x, points) for part in sp.fraction(sp.together(e)))
+    return _normal(bottom / top, x, points)
+
+
+def _snap_exponent(p: sp.Pow) -> sp.Expr:
+    n = round(float(p.exp))
+    if abs(n) <= MAX_SNAPPED_EXPONENT and abs(float(p.exp) - n) <= EXPONENT_SNAP:
+        return p.base**n
+    return p
+
+
+def _drop_negligible(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
+    if not e.is_Add:
+        return e
+    limit = NEGLIGIBLE_TERM * _largest(e, x, points)
+    return sp.Add(*(t for t in e.args if not _largest(t, x, points) < limit))
+
+
+def _largest(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> float:
+    with np.errstate(all="ignore"):
+        return float(np.max(np.abs(sp.lambdify(x, e, "numpy")(points))))
+
+
+def _close(a: sp.Expr, b: sp.Expr) -> bool:
+    if not (a.is_real and b.is_real and a.is_finite and b.is_finite):
+        return False
+    return math.isclose(float(a), float(b), rel_tol=CONSTANT_RTOL)
+
+
+def _same(a: sp.Expr, b: sp.Expr) -> bool:
+    if a.is_number and b.is_number:
+        return _close(a, b)
+    (ca, ra), (cb, rb) = a.as_coeff_Mul(), b.as_coeff_Mul()
+    if ca != 1 or cb != 1:
+        return _close(ca, cb) and _same(ra, rb)
+    if a.func != b.func or len(a.args) != len(b.args):
+        return False
+    if a.is_Add or a.is_Mul:
+        if len(a.args) > MAX_UNORDERED_ARGS:
+            return False
+        return any(all(map(_same, a.args, p)) for p in itertools.permutations(b.args))
+    return all(map(_same, a.args, b.args))
