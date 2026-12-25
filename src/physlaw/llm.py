@@ -1,0 +1,272 @@
+"""Asks one fixed model for advice, and keeps every answer in a file.
+
+The model sees Evidence only. It never sees fitness and never writes a formula. An answer that is
+in the file is never paid for again, and that file is what makes a run repeatable.
+"""
+
+import fcntl
+import hashlib
+import json
+import math
+import os
+import uuid
+from collections import defaultdict
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import BinaryIO
+
+import numpy as np
+
+from physlaw.advice import Evidence
+from physlaw.families import FAMILIES
+
+TRIES = 2  # a bad answer gets one retry
+SCHEMA_TOKENS = 2_000  # more than the instructions the API adds for the answer format
+
+SYSTEM = """\
+You advise a symbolic regression search. Five searches look for a formula
+y = f(x), each built around one hypothesis: exponential, power, logarithmic,
+polynomial, logistic. The true formula may combine a hypothesis with simple
+terms such as a line or a square.
+
+You get measurements of the data and, for each hypothesis, the shape of what
+its best formula so far fails to explain. Residuals are divided by their own
+spread, so their size says nothing about how good a formula is. Structure in
+them means something is still missing. Residuals that look like noise mean
+little is missing.
+
+For each hypothesis, say whether it deserves more or less computing time.
+Give advice from -1 (much less) to 1 (much more), and 0 when you cannot tell.
+Judge which hypothesis can lead to the true formula, not only which one looks
+best now. Do not propose a formula."""
+
+FIELDS = """\
+shape: measured on a smooth curve through the data. null means it could not be measured.
+- direction: 1 always rising, -1 always falling, 0 both
+- misfit_x: distance of ln|slope| from a straight line in x, near 0 for an exponential
+- misfit_log_x: the same against ln x, near 0 for a power or a logarithm
+- slope_log_x: slope of that line, -1 for a logarithm, p - 1 for x^p
+- curvature_spread: how much the curvature varies, near 0 for a square
+
+residuals: data minus the best formula of each hypothesis, at 60 points sorted by x. null means
+that hypothesis has no valid formula yet.
+- averages: 12 averages from low to high x, in units of the spread
+- neighbor_correlation: near 0 for noise, near 1 for a smooth pattern
+- sign_changes: about 30 for noise, few for a smooth pattern
+
+"""
+
+# One object per family: in a list, long text at the end of an item can end the list early.
+_OPINION = {
+    "type": "object",
+    "properties": {
+        "reason": {"type": "string", "description": "one short sentence"},
+        "advice": {"type": "number", "description": "from -1 to 1"},
+    },
+    "required": ["reason", "advice"],
+    "additionalProperties": False,
+}
+SCHEMA = {
+    "type": "object",
+    "properties": {family: _OPINION for family in FAMILIES},
+    "required": list(FAMILIES),
+    "additionalProperties": False,
+}
+
+
+class CapReached(Exception):
+    """The next call could cost more than the spending cap allows."""
+
+
+@dataclass(frozen=True)
+class LLMConfig:
+    model: str = "claude-opus-5-6"
+    effort: str = "medium"
+    max_tokens: int = 16_000  # includes the model's thinking
+    input_price: float = 4.0  # dollars per million tokens
+    output_price: float = 20.0
+
+    def cost(self, input_tokens: int, output_tokens: int) -> float:
+        return (input_tokens * self.input_price + output_tokens * self.output_price) / 1e6
+
+
+def question(e: Evidence) -> str:
+    residuals = {}
+    for r in e.residuals:
+        values = asdict(r)
+        residuals[values.pop("family")] = None if r.averages is None else values
+    return FIELDS + json.dumps({"shape": e.shape, "residuals": residuals}, allow_nan=False)
+
+
+def accuracy(advice: Sequence[float], correct: int) -> float:
+    """1 when the highest advice goes to the correct family. Ties are split."""
+    top = [i for i, a in enumerate(advice) if a == max(advice)]
+    return 1 / len(top) if correct in top else 0.0
+
+
+def _real_client():
+    import anthropic  # optional: uv sync --group llm
+
+    # Takes the user's own sign-in from the environment. Never another model: no fallbacks.
+    return anthropic.Anthropic(max_retries=5)
+
+
+def not_signed_in(err: Exception) -> bool:
+    """The package found no usable sign-in, so nothing was sent."""
+    return isinstance(err, TypeError) or type(err).__name__ == "CredentialsError"
+
+
+def _problem(reply) -> tuple[str | None, list[float] | None, str]:
+    """What is wrong with a reply (None: nothing), the advice, and the text."""
+    texts = [b.text for b in reply.content if b.type == "text"]
+    text = texts[-1] if texts else ""
+    if reply.stop_reason != "end_turn":
+        return f"stopped: {reply.stop_reason}", None, text
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        return "not JSON", None, text
+    if not isinstance(answer, dict) or set(answer) != set(FAMILIES):
+        return "wrong families", None, text
+    advice = [v.get("advice") if isinstance(v, dict) else None for v in map(answer.get, FAMILIES)]
+    if not all(type(a) in (int, float) and -1 <= a <= 1 for a in advice):
+        return "advice is not a number from -1 to 1", None, text
+    return None, advice, text
+
+
+class Advisor:
+    """Callable as Portfolio's `advise`. Safe with several threads and processes on one record.
+
+    An error from the API is not a bad answer: it stops the run, which can then be resumed.
+    """
+
+    def __init__(self, config: LLMConfig, record: Path, cap_usd: float, client=None):
+        if not (math.isfinite(cap_usd) and cap_usd > 0):
+            raise ValueError("the spending cap must be a number of dollars above 0")
+        self.config = config
+        self._record = Path(record)
+        self._cap = cap_usd
+        self._client = client
+        self._offset = 0  # how far the record has been read
+        self._answers: dict[str, list[list[float] | None]] = defaultdict(list)
+        self._costs: dict[str, float] = {}  # per call; the maximum while its cost is unknown
+
+    def __call__(self, e: Evidence) -> np.ndarray:
+        return self.ask(e)
+
+    def ask(self, e: Evidence, repeat: int = 0) -> np.ndarray:
+        """A repeat above 0 asks the same question again, to see how stable the answer is."""
+        request = {
+            "model": self.config.model,
+            "max_tokens": self.config.max_tokens,
+            "output_config": {
+                "effort": self.config.effort,
+                "format": {"type": "json_schema", "schema": SCHEMA},
+            },
+            "system": SYSTEM,
+            "messages": [{"role": "user", "content": question(e)}],
+        }
+        identity = json.dumps([request, repeat], sort_keys=True)
+        key = hashlib.sha256(identity.encode()).hexdigest()
+        with self._only_one(key):
+            while True:
+                with self._open_record():
+                    known = self._answers.get(key, [])
+                    if known and known[-1] is not None:
+                        return np.array(known[-1], dtype=float)
+                if len(known) >= TRIES:
+                    return np.zeros(len(FAMILIES))
+                self._send(key, repeat, request)
+
+    def spent(self) -> float:
+        """Dollars over the whole record. A call with an unknown cost counts at its maximum."""
+        with self._open_record():
+            return sum(self._costs.values())
+
+    def failed(self) -> int:
+        """Questions that ended in zeros because every try was a bad answer."""
+        with self._open_record():
+            return sum(len(a) >= TRIES and a[-1] is None for a in self._answers.values())
+
+    def _send(self, key: str, repeat: int, request: dict) -> None:
+        if self._client is None:
+            self._client = _real_client()
+        call = uuid.uuid4().hex
+        # A token is at least one character, so this cannot be too low.
+        length = len(request["system"]) + len(request["messages"][0]["content"])
+        most = self.config.cost(length + SCHEMA_TOKENS, self.config.max_tokens)
+        with self._open_record() as f:
+            spent = sum(self._costs.values())
+            if spent + most > self._cap:
+                raise CapReached(
+                    f"${spent:.2f} is spent or in flight, and one more call can cost "
+                    f"${most:.2f}: the cap is ${self._cap:.2f}"
+                )
+            self._write(f, {
+                "kind": "start", "call": call, "key": key, "repeat": repeat, "cost": most,
+                "prices": [self.config.input_price, self.config.output_price], "request": request,
+            })
+        try:
+            reply = self._client.messages.create(**request)
+        except Exception as err:
+            # With a status, the API refused the call and does not bill it. After a lost
+            # connection nobody knows, so the maximum stays counted. The message is left out of
+            # the record: it could hold a key.
+            if isinstance(getattr(err, "status_code", None), int) or not_signed_in(err):
+                with self._open_record() as f:
+                    self._write(f, {
+                        "kind": "error", "call": call, "cost": 0.0,
+                        "error": type(err).__name__, "status": getattr(err, "status_code", None),
+                    })
+            raise
+        problem, advice, text = _problem(reply)
+        used = reply.usage
+        with self._open_record() as f:
+            self._write(f, {
+                "kind": "answer", "call": call, "key": key,
+                "cost": self.config.cost(used.input_tokens, used.output_tokens),
+                "input_tokens": used.input_tokens, "output_tokens": used.output_tokens,
+                "id": reply.id, "model": reply.model, "stop_reason": reply.stop_reason,
+                "problem": problem, "advice": advice, "text": text,
+            })
+
+    @contextmanager
+    def _only_one(self, key: str) -> Iterator[None]:
+        """Others with the same question wait here, then find the answer in the record."""
+        folder = self._record.with_name(self._record.name + ".locks")
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / key[:2], "ab") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
+
+    @contextmanager
+    def _open_record(self) -> Iterator[BinaryIO]:
+        """Holds the record alone, with everything in it read. Also keeps threads apart."""
+        with open(self._record, "a+b") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            f.seek(self._offset)
+            new = f.read()
+            if new and not new.endswith(b"\n"):  # a crash cut the last line short
+                f.write(b"\n")
+                f.flush()
+                new += b"\n"
+            self._offset += len(new)
+            for line in new.splitlines():
+                self._read(line)
+            yield f
+
+    def _read(self, line: bytes) -> None:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            return  # cut short: its start still counts as a cost, and it is asked again
+        self._costs[row["call"]] = row["cost"]
+        if row["kind"] == "answer":
+            self._answers[row["key"]].append(row["advice"])
+
+    def _write(self, f: BinaryIO, row: dict) -> None:
+        f.write(json.dumps(row, allow_nan=False).encode() + b"\n")
+        f.flush()
+        os.fsync(f.fileno())
