@@ -53,7 +53,7 @@ Log every prompt, response, `s_i`, `a_i` and `w_i`. Also log the correlation bet
 ## 3. The six layers
 
 1. **Fingerprint.** f', f'', FFT and log-log features. Smooth before differentiating, because noise ruins raw f''.
-2. **Search space.** Builds the operator whitelist from the fingerprint. It logs why each operator was kept or dropped, since a wrongly dropped operator makes the law unreachable. The whitelist is shared, but each population always keeps the operators that define its family, so k stays constant across tasks. **[call]**
+2. **Search space.** Builds operator weights from the fingerprint. Unlikely operators become 10 times rarer but are never removed, since a wrongly removed operator makes the law unreachable. It logs the reason for each weight. The weights are shared, but each population always keeps full weight on the operators that define its family, so k stays constant across tasks. **[call]**
 3. **Constraints.** Hard rejection for broken domain laws, checked on a numeric grid. Constraints come from the task definition, never from the LLM. **[call]**
 4. **Evolution.** k populations plus the allocator. No migration between populations in the main ablation. **[call]**
 5. **Structural editor.** The LLM picks from a fixed list: replace an operator, wrap a node, delete a subtree, insert a small subtree. Code validates and applies the edit, then normal fitness judges it. An insert is capped below the size of the smallest target law, and total LLM-inserted nodes are capped per lineage, so repeated edits cannot assemble a full equation. **[call]**
@@ -136,7 +136,7 @@ Each phase starts only when the previous gate passes.
 | Phase | Build | Gate |
 |---|---|---|
 | 1 | Genetic programming core, fitness, data splits, synthetic tasks, evaluation counter | One population recovers the simple laws |
-| 2 | Fingerprint, whitelist, constraints | Fewer evaluations to recovery than phase 1 on simple laws, or better recovery on noisy ones, with no true operator dropped on development tasks |
+| 2 | Fingerprint, operator weights, constraints | Fewer evaluations to recovery than phase 1 on simple laws, or better recovery on noisy ones, with no operator ever removed |
 | 3 | Parallel populations, Uniform and Softmax | On development tasks, an oracle that favors the correct family beats Uniform, so allocation has room to help. Report Softmax vs Uniform either way; it is a result, not a gate |
 | 4 | LLM allocator, rule advice, all six arms | Every main-claim comparison has a verdict from the table in section 4; any verdict passes |
 | 5 | Structural editor, then PySR and LLM-SR | Edits tested on/off separately; baselines run on the same one-variable tasks |

@@ -1,0 +1,78 @@
+"""Shape of the data, measured before any search. Reads the train split only."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.interpolate import make_smoothing_spline
+
+from physlaw.tasks import Split
+
+MIN_POINTS = 8
+GRID_POINTS = 50
+FFT_POINTS = 64
+EDGE = 0.08  # spline derivatives are poor at the ends
+
+
+@dataclass(frozen=True)
+class Fingerprint:
+    usable: bool
+    direction: int = 0  # 1 rising, -1 falling, 0 when f' changes sign
+    inflects: float = 0.0  # share of the grid where f'' has the minority sign
+    curvature_spread: float = 0.0  # std(f'') / |mean(f'')|, near 0 for a quadratic
+    misfit_x: float | None = None  # ln|f'| against x, near 0 for an exponential
+    misfit_log_x: float | None = None  # ln|f'| against ln x, near 0 for power and log
+    slope_log_x: float | None = None  # -1 for a logarithm, p - 1 for x**p
+    periodicity: float = 0.0  # share of FFT power in the strongest frequency
+
+
+def measure(train: Split) -> Fingerprint:
+    x, y = _distinct(train)
+    if len(x) < MIN_POINTS or np.ptp(y) == 0:
+        return Fingerprint(usable=False)
+    spline = make_smoothing_spline(x, y)
+    grid = np.linspace(*np.quantile(x, [EDGE, 1 - EDGE]), GRID_POINTS)
+    slope, curve = spline.derivative()(grid), spline.derivative(2)(grid)
+
+    direction = 1 if (slope > 0).all() else -1 if (slope < 0).all() else 0
+    misfit_x = misfit_log_x = slope_log_x = None
+    if direction:
+        # ln|f'| rather than ln|y|: a constant offset in y then makes no difference.
+        log_slope = np.log(np.abs(slope))
+        misfit_x, _ = _line(grid, log_slope)
+        if grid[0] > 0:
+            misfit_log_x, slope_log_x = _line(np.log(grid), log_slope)
+    mean_curve = abs(float(np.mean(curve)))
+    bent_up = float(np.mean(curve > 0))
+    return Fingerprint(
+        usable=True,
+        direction=direction,
+        inflects=min(bent_up, 1 - bent_up),
+        curvature_spread=float(np.std(curve)) / mean_curve if mean_curve else float("inf"),
+        misfit_x=misfit_x,
+        misfit_log_x=misfit_log_x,
+        slope_log_x=slope_log_x,
+        periodicity=_periodicity(x, y),
+    )
+
+
+def _distinct(train: Split) -> tuple[np.ndarray, np.ndarray]:
+    """Sorted x without repeats; y is averaged where x repeats."""
+    x, index, count = np.unique(train.x, return_inverse=True, return_counts=True)
+    return x, np.bincount(index, weights=train.y) / count
+
+
+def _line(u: np.ndarray, v: np.ndarray) -> tuple[float, float]:
+    """RMS error and slope of the best straight line."""
+    slope, offset = np.polyfit(u, v, 1)
+    return float(np.std(v - slope * u - offset)), float(slope)
+
+
+def _periodicity(x: np.ndarray, y: np.ndarray) -> float:
+    even = np.linspace(x[0], x[-1], FFT_POINTS)
+    v = np.interp(even, x, y)
+    v = v - np.polyval(np.polyfit(even, v, 2), even)
+    power = np.abs(np.fft.rfft(v))[1:] ** 2
+    total = float(power.sum())
+    return float(power.max()) / total if total else 0.0
