@@ -254,6 +254,32 @@ Softmax against Uniform is reported either way.
 
 Long runs use a memory-backed copy of the code and write there first, because the external drive has disconnected during a run.
 
+## Gate result: FAIL
+
+720 runs, code at commit `bd63cba`, `τ = 0.5`, exactly as planned. Full output: [results/phase-3-gate.txt](../results/phase-3-gate.txt), with every round in [phase-3-gate.jsonl](../results/phase-3-gate.jsonl).
+
+| Pooled recovery against Uniform (0.375) | Difference | 95% interval |
+|---|---|---|
+| **Oracle (the gate)** | +0.052 | −0.031 to +0.135 |
+| Softmax (reported) | +0.036 | −0.047 to +0.115 |
+
+Recovered runs of 24, Uniform / Softmax / Oracle:
+
+| Law | Clean | 1% noise |
+|---|---|---|
+| Power + log | 17 / 10 / 14 | 1 / 1 / 2 |
+| Gaussian | 15 / 14 / 12 | 6 / 7 / 3 |
+| Two exponentials | 7 / 12 / 11 | 0 / 1 / 3 |
+| Exponential + linear | 22 / 22 / 21 | 4 / 12 / 16 |
+| Hill (not pooled) | 11 / 11 / 15 | 5 / 5 / 6 |
+
+- **The trial gain of +0.18 did not hold up.** It was measured on the runs that chose the settings.
+- **The favored family is not always the useful one.** Oracle did no better than Uniform on power + log and Gaussian, and better on two exponentials and exponential + linear.
+- **Seen after the run, so only a hint:** at 1% noise Oracle − Uniform is +0.135 (+0.031 to +0.240); on clean data it is −0.031 (−0.146 to +0.083). Most of the noisy gain comes from one law, exponential + linear.
+- **Softmax gives logistic the largest share (36%),** although it is the correct family of none of these laws.
+
+**As fixed in advance:** phase 4 does not start on these tasks.
+
 ## Left out on purpose
 
 - LLM advice, rule advice, and the Shuffled, LLM-only and Combined arms: phase 4.

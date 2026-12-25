@@ -24,7 +24,7 @@ The project must answer one question: *does the LLM allocate budget better than 
 |---|---|---|
 | 1 | One search population | Done |
 | 2 | Fingerprint, operator weights, constraints | Built, but it failed both of its tests, so its parts are off by default. See the [first](phase-2-plan.md#gate-result-fail) and [second](phase-2-hard-laws-test.md#result-fail) result |
-| 3 | Parallel populations, budget by formula | [Planned](phase-3-plan.md), not built |
+| 3 | Parallel populations, budget by formula | Built, but its gate failed. See the [phase 3 result](phase-3-plan.md#gate-result-fail) |
 | 4 | LLM allocator and the main ablation | Not started |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | Not started |
 
@@ -135,6 +135,10 @@ gate.py           repeat for all laws and seeds, then PASS or FAIL
 | [search_space.py](../src/physlaw/search_space.py) | Phase 2: makes unlikely operators rarer, with a reason for each |
 | [constraints.py](../src/physlaw/constraints.py) | Phase 2: rules such as "always positive" that reject a formula |
 | [phase2.py](../src/physlaw/phase2.py) | Phase 2: compares the search with and without these parts |
+| [families.py](../src/physlaw/families.py) | Phase 3: starting trees for each hypothesis |
+| [allocator.py](../src/physlaw/allocator.py) | Phase 3: turns scores into budget shares |
+| [portfolio.py](../src/physlaw/portfolio.py) | Phase 3: runs the five populations in rounds |
+| [phase3.py](../src/physlaw/phase3.py) | Phase 3: compares Uniform, Softmax and Oracle |
 
 Each one has tests in `tests/` (`expr.py` → `tests/test_expr.py`). **When a function is unclear, read its tests first:** they show the input and the expected result.
 
