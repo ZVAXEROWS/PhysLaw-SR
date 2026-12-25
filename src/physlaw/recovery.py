@@ -73,15 +73,20 @@ def _snap_exponent(p: sp.Pow) -> sp.Expr:
 
 
 def _drop_negligible(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
+    """Drop terms that are tiny next to the largest term at every point.
+
+    Comparing maxima over all points instead would drop the 20 in 20 + exp(1.5 x).
+    """
     if not e.is_Add:
         return e
-    limit = NEGLIGIBLE_TERM * _largest(e, x, points)
-    return sp.Add(*(t for t in e.args if not _largest(t, x, points) < limit))
+    values = np.array([_magnitude(t, x, points) for t in e.args])
+    negligible = (values < NEGLIGIBLE_TERM * values.max(axis=0)).all(axis=1)
+    return sp.Add(*(t for t, drop in zip(e.args, negligible) if not drop))
 
 
-def _largest(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> float:
+def _magnitude(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> np.ndarray:
     with np.errstate(all="ignore"):
-        return float(np.max(np.abs(sp.lambdify(x, e, "numpy")(points))))
+        return np.broadcast_to(np.abs(sp.lambdify(x, e, "numpy")(points)), points.shape)
 
 
 def _close(a: sp.Expr, b: sp.Expr) -> bool:

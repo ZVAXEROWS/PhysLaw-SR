@@ -67,3 +67,20 @@ def test_accurate_but_wrong_form_is_rejected():
 
 def test_invalid_expression_is_rejected():
     assert not check("power", node("log", C(-1.0)))
+
+
+def test_logistic_as_power_of_constant():
+    # Found by the search: 0.2 / (0.22313**x + 0.05)
+    e = node("div", C(0.2), node("add", node("pow", C(math.exp(-1.5)), X), C(0.05)))
+    assert check("logistic", e)
+
+
+def test_logistic_with_wrong_midpoint_is_rejected():
+    # 4 / (1 + 23 exp(-1.5 x)) is close to the law on the test points
+    den = node("add", C(1.0), node("mul", C(23.0), node("exp", node("mul", C(-1.5), X))))
+    assert not check("logistic", node("div", C(4.0), den))
+
+
+def test_logistic_with_wrong_midpoint_and_scaled_form_is_rejected():
+    e = node("div", C(4 / 23), node("add", C(1 / 23), node("exp", node("mul", C(-1.5), X))))
+    assert not check("logistic", e)
