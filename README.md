@@ -44,6 +44,8 @@ uv run pytest
 uv run python -m physlaw.gate --seeds 0 --budget 100000
 ```
 
+The last command takes about a minute and prints the formulas it finds. At this small budget it usually misses the logistic law and ends with `FAIL`. The recorded test used 500,000 evaluations.
+
 ## Read more
 
 - [Design](docs/physlaw-sr-design.md): the architecture, the ablation and the rules for each phase
