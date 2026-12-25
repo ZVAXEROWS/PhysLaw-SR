@@ -1,0 +1,63 @@
+import json
+
+import numpy as np
+import pytest
+
+from physlaw.gate import RunResult
+from physlaw.phase3 import NOISE_LEVELS, POOLED, REPORTED, gate_passes, main, pooled_difference
+
+
+def test_gate_needs_the_whole_interval_above_zero():
+    assert gate_passes((0.1, 0.01, 0.2))
+    assert not gate_passes((0.1, 0.0, 0.2))
+    assert not gate_passes((0.1, -0.01, 0.2))
+
+
+def results(recovered, seeds=(1, 2)):
+    return {
+        (arm, law, seed, noise): RunResult(law, seed, recovered(arm, law, seed, noise), None, "")
+        for arm in ("uniform", "oracle")
+        for law in (*POOLED, *REPORTED)
+        for seed in seeds
+        for noise in NOISE_LEVELS
+    }
+
+
+def test_hill_is_reported_but_not_pooled():
+    r = results(lambda arm, law, seed, noise: arm == "oracle" and law == "hill")
+    pairs = pooled_difference(r, "oracle", [1, 2])
+    assert set(pairs) == set(POOLED) and not np.any(list(pairs.values()))
+
+
+def test_noise_levels_are_averaged_per_seed():
+    def recovered(arm, law, seed, noise):
+        return arm == "oracle" and law == "gaussian" and (noise == 0 or seed == 2)
+
+    pairs = pooled_difference(results(recovered), "oracle", [1, 2])
+    assert pairs["gaussian"] == [0.5, 1.0]
+    assert pairs["power_log"] == [0.0, 0.0]
+
+
+def test_command_runs_every_arm(capsys, tmp_path):
+    log = tmp_path / "runs.jsonl"
+    code = main(f"--seeds 1 --budget 600 --tau 1 --jobs 2 --log {log}".split())
+    out = capsys.readouterr().out
+    assert out.count(" seed 1 ") == 3 * 5 * 2
+    assert code == (0 if out.strip().endswith("PASS") else 1)
+    lines = [json.loads(line) for line in log.read_text().splitlines()]
+    assert len(lines) == 30
+    assert {row["arm"] for row in lines} == {"uniform", "softmax", "oracle"}
+    assert all(len(row["rounds"]) == 10 for row in lines)
+    favored = [r for r in lines if r["arm"] == "oracle" and r["law"] == "power_log"]
+    assert favored[0]["rounds"][0]["weights"] == pytest.approx([0.04, 0.04, 0.84, 0.04, 0.04])
+
+
+def test_one_arm_alone_skips_the_gate(capsys):
+    assert main("--seeds 1 --budget 300 --tau 1 --jobs 2 --arms softmax".split()) == 0
+    out = capsys.readouterr().out
+    assert "PASS" not in out and "FAIL" not in out and "softmax" in out
+
+
+def test_softmax_needs_a_temperature():
+    with pytest.raises(SystemExit):
+        main("--seeds 1 --arms softmax".split())
