@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **proposal, not approved. Nothing was downloaded, built or run.**
+Status: **Tasks 1 and 2 are built and tested with a fake server. No model was downloaded and no real server was started.** Task 3 waits for approval of the download.
 
 **Goal:** Find out, for free, whether a small model on this computer names the correct hypothesis more often than chance.
 
@@ -78,7 +78,13 @@ Five questions from throwaway seed 9900: the first snapshot of `exp_line`, `pow_
 
 Setting 2 exists because it is not confirmed that this server version lets this model think first and still enforces the schema. The number of processor threads (4, 6 or 8) is chosen by speed alone, on the first question.
 
-Setting 3 restarts the server with `--reasoning-budget 0`. If no setting meets the limits, stop and report. The chosen setting is written here and committed before the pilot starts.
+If no setting meets the limits, stop and report. The chosen setting is written here and committed before the pilot starts.
+
+## Changes made while building
+
+- The thinking limit travels in every request (`reasoning_budget_tokens`), not as a server option. The source code of this server version reads it there. It is then part of the record, and the server does not restart between settings.
+- `--trial N` asks the first N trial questions, so that thread counts can be timed on one question. It needs a new record file each time, because kept answers would hide the time.
+- The record also keeps the thinking text and the seconds of every answer.
 
 ## What the result can and cannot say
 
@@ -122,7 +128,7 @@ A FAIL says little about larger models. The pilot also misses weak signals often
 
 `Advisor` builds its key from `config.request(e, 0, 0)`, the config and `repeat`, so the seed of a retry does not change which question it is.
 
-- [ ] Failing tests:
+- [x] Failing tests:
   - `test_paid_request_is_unchanged`: the existing request test still passes, and its key equals a value pinned before the change
   - `test_local_request`: every value in "Fixed settings", the unchanged system prompt, and the added format text at the end
   - `test_retry_and_repeat_use_other_seeds`: seeds 0, 1, 1000, 1001
@@ -133,20 +139,20 @@ A FAIL says little about larger models. The pilot also misses weak signals often
   - `test_server_that_is_loading_is_waited_for`: status 503 first, then an answer
   - `test_server_that_stops_ends_the_run_and_it_resumes`: no zeros, and answered questions are not sent again
   - `test_answers_cost_nothing`: `spent()` is 0
-- [ ] Implement, run the whole suite, commit `add local model client`.
+- [x] Implement, run the whole suite, commit `add local model client`.
 
 ### Task 2: Pilot command without a paid path
 
 **Files:** Modify `src/physlaw/pilot.py`, `.gitignore`. Test `tests/test_pilot.py`.
 
-**Produces:** `python -m physlaw.pilot --seeds ... --jobs N --model FILE --server URL --thinking N [--no-schema] --record FILE --log FILE`, and `--trial`, which asks the five trial questions and prints only validity, thinking tokens and time. `--cap` is removed.
+**Produces:** `python -m physlaw.pilot --seeds ... --jobs N --model FILE --server URL --thinking N [--no-schema] --record FILE --log FILE`, and `--trial N`, which asks the first N trial questions and prints only validity, thinking tokens and time. `--cap` is removed.
 
-- [ ] Failing tests:
+- [x] Failing tests:
   - `test_command_cannot_build_the_paid_client`: `_real_client` is never called, also when a key is set in the environment
   - `test_trial_never_shows_the_advice`: the output has no advice and no accuracy, and no pilot seed is used
   - `test_one_request_at_a_time`
   - the existing pilot tests, moved to the fake local server
-- [ ] Implement, run the whole suite, commit `make the pilot local and free`.
+- [x] Implement, run the whole suite, commit `make the pilot local and free`.
 
 ### Task 3: Trial and pilot
 
@@ -155,7 +161,7 @@ A FAIL says little about larger models. The pilot also misses weak signals often
 - [ ] Check that at least 4.5 GB of memory is available. If not, stop and ask the user to close programs.
 - [ ] Start the server:
 
-  `llama-server -m models/Qwen3.5-4B-Q4_K_M.gguf --offline --host 127.0.0.1 --port 8080 -c 8192 -np 1 -ngl 0 -t THREADS --reasoning-budget 2048`
+  `llama-server -m models/Qwen3.5-4B-Q4_K_M.gguf --offline --host 127.0.0.1 --port 8080 -c 8192 -np 1 -ngl 0 -t THREADS`
 
 - [ ] Run the trial, choose the setting by the table, record it here, commit.
 - [ ] **Stop. Report the expected time to the user,** then run the pilot once after a yes.

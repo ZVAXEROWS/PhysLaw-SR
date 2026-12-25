@@ -331,7 +331,7 @@ def test_record_holds_what_was_asked_and_answered(tmp_path):
     advisor(tmp_path, Fake())(evidence())
     start, answer = rows(tmp_path / "record.jsonl")
     assert start["kind"] == "start" and start["request"]["system"] == SYSTEM
-    assert start["prices"] == [4.0, 20.0]
+    assert start["config"]["input_price"] == 4 and start["config"]["output_price"] == 20
     assert answer["stop_reason"] == "end_turn" and answer["model"] == "claude-opus-5-6"
     assert (answer["input_tokens"], answer["output_tokens"]) == (1_000, 500)
     assert json.loads(answer["text"]) == GOOD and answer["advice"] == ADVICE
@@ -498,3 +498,10 @@ def test_the_question_describes_the_code():
 
     text = question(evidence())
     assert f"at {N_TRAIN} points" in text and f"{AVERAGES} averages" in text
+
+
+def test_paid_questions_keep_their_key(tmp_path):
+    """The key was fixed before the client learned to talk to a local model."""
+    advisor(tmp_path, Fake())(evidence())
+    key = rows(tmp_path / "record.jsonl")[0]["key"]
+    assert key == "b1ba4e7c4ede793012781bc28e6aed942b8d6cc636f081cd331edde3e74ac8d0"

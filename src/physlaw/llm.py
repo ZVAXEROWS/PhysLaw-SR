@@ -96,6 +96,27 @@ class LLMConfig:
     def cost(self, input_tokens: int, output_tokens: int) -> float:
         return (input_tokens * self.input_price + output_tokens * self.output_price) / 1e6
 
+    def most(self, request: dict) -> float:
+        """The highest possible cost. A token is at least one character, so it is not too low."""
+        length = len(request["system"]) + len(request["messages"][0]["content"])
+        return self.cost(length + SCHEMA_TOKENS, self.max_tokens)
+
+    def request(self, e: Evidence, repeat: int, attempt: int) -> dict:
+        return {
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            "output_config": {
+                "effort": self.effort,
+                "format": {"type": "json_schema", "schema": SCHEMA},
+            },
+            "system": SYSTEM,
+            "messages": [{"role": "user", "content": question(e)}],
+        }
+
+    def identity(self, e: Evidence) -> object:
+        """Whatever makes two questions the same question."""
+        return self.request(e, 0, 0)
+
 
 def question(e: Evidence) -> str:
     residuals = {}
@@ -183,17 +204,7 @@ class Advisor:
 
     def ask(self, e: Evidence, repeat: int = 0) -> np.ndarray:
         """A repeat above 0 asks the same question again, to see how stable the answer is."""
-        request = {
-            "model": self.config.model,
-            "max_tokens": self.config.max_tokens,
-            "output_config": {
-                "effort": self.config.effort,
-                "format": {"type": "json_schema", "schema": SCHEMA},
-            },
-            "system": SYSTEM,
-            "messages": [{"role": "user", "content": question(e)}],
-        }
-        identity = json.dumps([request, repeat], sort_keys=True)
+        identity = json.dumps([self.config.identity(e), repeat], sort_keys=True)
         key = hashlib.sha256(identity.encode()).hexdigest()
         with self._only_one(key):
             while True:
@@ -203,7 +214,7 @@ class Advisor:
                         return np.array(known[-1], dtype=float)
                 if len(known) >= TRIES:
                     return np.zeros(len(FAMILIES))
-                self._send_when_free(key, repeat, request)
+                self._send_when_free(key, repeat, self.config.request(e, repeat, len(known)))
 
     def spent(self) -> float:
         """Dollars over the whole record. A call with an unknown cost counts at its maximum."""
@@ -229,9 +240,7 @@ class Advisor:
         if self._client is None:
             self._client = _real_client()
         call = uuid.uuid4().hex
-        # A token is at least one character, so this cannot be too low.
-        length = len(request["system"]) + len(request["messages"][0]["content"])
-        most = self.config.cost(length + SCHEMA_TOKENS, self.config.max_tokens)
+        most = self.config.most(request)
         with self._open_record() as f:
             spent = sum(self._costs.values())
             if spent + most > self._cap:
@@ -241,8 +250,9 @@ class Advisor:
                 )
             self._write(f, {
                 "kind": "start", "call": call, "key": key, "repeat": repeat, "cost": most,
-                "prices": [self.config.input_price, self.config.output_price], "request": request,
+                "config": asdict(self.config), "request": request,
             })
+        began = time.monotonic()
         try:
             reply = self._client.messages.create(**request)
         except Exception as err:
@@ -255,6 +265,7 @@ class Advisor:
                         "error": type(err).__name__, "status": getattr(err, "status_code", None),
                     })
             raise
+        seconds = time.monotonic() - began
         problem, advice, text = _problem(reply)
         used = reply.usage
         tokens = (used.input_tokens, used.output_tokens) if used else (None, None)
@@ -265,6 +276,8 @@ class Advisor:
                 "input_tokens": tokens[0], "output_tokens": tokens[1],
                 "id": reply.id, "model": reply.model, "stop_reason": reply.stop_reason,
                 "problem": problem, "advice": advice, "text": text,
+                "thinking": "".join(b.thinking for b in reply.content or [] if b.type == "thinking"),
+                "seconds": round(seconds, 3),
             })
 
     @contextmanager
