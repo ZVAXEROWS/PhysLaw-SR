@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stage A approved and in progress. Two screenings filled all five families. The balance gate has not run yet. No LLM was called.**
+Status: **stage A done, balance gate PASS. Stages B, C and D are not approved yet. No LLM was called.**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -122,6 +122,35 @@ Fixed after the review and before the run:
 - **Undecided runs** count as misses. If there are any, the verdict stays provisional until those formulas are checked again from the log without the time limit.
 - **What PASS does not show:** that the right family beats an equal split with own operators. The gate has no such arm.
 - If the command crashes for a technical reason, it is run again with the same seeds, and this is recorded here.
+
+### Gate A result: PASS
+
+1,920 runs, none undecided, no crash, run once with the code of commit `93c9484`:
+
+`python -m physlaw.balance --seeds 6100 ... 6115 --budget 100000 --jobs 8 --log balance.jsonl`
+
+Files: `results/phase-4-balance.txt`, `results/phase-4-balance.jsonl`.
+
+| Split | Recovered of 320 |
+|---|---|
+| Oracle (own family favored) | 196 (61%) |
+| Power favored everywhere, the best constant | 109 (34%) |
+| Today's Uniform | 99 (31%) |
+
+| Comparison | Difference | 95% interval |
+|---|---|---|
+| Oracle − today's Uniform | +0.303 | +0.247 to +0.362 |
+| Oracle − power everywhere | +0.272 | +0.219 to +0.325 |
+
+A separate calculation from the log, without the gate code, gives the same differences and nearly the same intervals. The lower bounds also stay above 0 for clean and noisy data alone, for each of the other four constants, and when whole seeds are resampled.
+
+How to read it:
+
+- **It shows** that knowing the right family is worth a lot on this set, and that no constant answer replaces it.
+- **It does not show** that an allocator can find the right family. The Oracle is told the answer, and uses it from round 1. Every stage B arm splits round 1 equally, so none can reach the full gain.
+- **It is measured on development laws** that were screened to be hard for an equal split but solvable with the right family. The size may differ on the test laws.
+- **It has no equal split with own operators,** so part of the gain over today's Uniform may come from the operators. Stage B has that arm.
+- `logistic_times_x` shows no gain over today's Uniform (−0.031). The other nine laws do.
 
 ## Stage B: arms that need no LLM
 
@@ -271,9 +300,9 @@ At $4 per million input tokens and $20 per million output tokens, with about 1,5
 
 **Produces:** `CANDIDATES: dict[str, tuple[Law, ...]]` in the order above; `USED: frozenset[str]` for the † laws; `keep(recognized, ceiling, round_one, equal, favored) -> bool`; `assign(kept: dict[str, list[str]]) -> tuple[dict, dict]` (development, test); command `python -m physlaw.screen --seeds ... --jobs N`.
 
-- [ ] Failing tests: every formula equals a NumPy version written in the test; each law is `in_family` for its own family and for no other except polynomial; `keep` at each limit and one past it; `assign` never puts a used law in the test set, and raises when a family has fewer than four.
-- [ ] Implement, run the whole suite, commit `add candidate laws and screening`.
-- [ ] Run the screening, record every candidate and its numbers here, then add `BALANCED_DEV` and `BALANCED_TEST` to `tasks.py` and commit.
+- [x] Failing tests: every formula equals a NumPy version written in the test; each law is `in_family` for its own family and for no other except polynomial; `keep` at each limit and one past it; `assign` never puts a used law in the test set, and raises when a family has fewer than four.
+- [x] Implement, run the whole suite, commit `add candidate laws and screening`.
+- [x] Run the screening, record every candidate and its numbers here, then add `BALANCED_DEV` and `BALANCED_TEST` to `tasks.py` and commit.
 
 ### Task 2 (A): Balance gate
 
@@ -281,9 +310,9 @@ At $4 per million input tokens and $20 per million output tokens, with about 1,5
 
 **Produces:** `best_constant(results) -> str`; `balance_passes(against_uniform, against_constant) -> bool`; command `python -m physlaw.balance --seeds ... --budget ... --jobs N --log FILE`, which prints recovery for every law and favored family.
 
-- [ ] Failing tests: the oracle is the matching family for each law; `best_constant` on a hand-written table; both intervals must be above zero; a bound of about 1e-18 fails.
-- [ ] Implement, run the whole suite, commit, get one fresh review, then run gate A once and record it.
-- [ ] **Stop. Report to the user.**
+- [x] Failing tests: the oracle is the matching family for each law; `best_constant` on a hand-written table; both intervals must be above zero; a bound of about 1e-18 fails.
+- [x] Implement, run the whole suite, commit, get one fresh review, then run gate A once and record it.
+- [x] **Stop. Report to the user.**
 
 ### Task 3 (B): Shared advice input and rule advice
 
