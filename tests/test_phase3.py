@@ -4,7 +4,17 @@ import numpy as np
 import pytest
 
 from physlaw.gate import RunResult
-from physlaw.phase3 import NOISE_LEVELS, POOLED, REPORTED, gate_passes, main, pooled_difference
+from physlaw.phase3 import (
+    NOISE_LEVELS,
+    POOLED,
+    REPORTED,
+    gate_passes,
+    main,
+    own_gate_passes,
+    pooled_difference,
+    run_arm,
+)
+from physlaw.portfolio import Portfolio
 
 
 def test_gate_needs_the_whole_interval_above_zero():
@@ -78,3 +88,60 @@ def test_shares_describe_the_pooled_laws_only(capsys):
     line = next(s for s in capsys.readouterr().out.splitlines() if s.startswith("oracle: pooled laws"))
     logistic = int(line.rsplit("logistic ", 1)[1].rstrip("%"))
     assert logistic < 12  # about 4%; Hill, where the oracle favors logistic, would add 16
+
+
+def test_own_gate_needs_both_intervals_above_zero():
+    yes, no, edge = (0.1, 0.01, 0.2), (0.1, -0.01, 0.2), (0.1, 0.0, 0.2)
+    assert own_gate_passes(yes, yes)
+    for pair in ((yes, no), (no, yes), (no, no), (yes, edge), (edge, yes)):
+        assert not own_gate_passes(*pair)
+
+
+def test_pooled_difference_uses_the_given_baseline():
+    r = {
+        (arm, law, 1, noise): RunResult(law, 1, arm != "uniform", None, "")
+        for arm in ("uniform", "uniform_own", "oracle_own")
+        for law in POOLED
+        for noise in NOISE_LEVELS
+    }
+    assert pooled_difference(r, "oracle_own", [1])["gaussian"] == [1.0]
+    assert pooled_difference(r, "oracle_own", [1], "uniform_own")["gaussian"] == [0.0]
+
+
+OWN = "--seeds 1 --budget 600 --jobs 2 --arms uniform uniform_own oracle_own"
+
+
+def test_own_arms_run(capsys):
+    code = main(OWN.split())
+    out = capsys.readouterr().out
+    assert out.count(" seed 1 ") == 3 * 5 * 2
+    for line in ("oracle_own - uniform =", "oracle_own - uniform_own =", "uniform_own - uniform ="):
+        assert out.count(line) == 1
+    assert code == (0 if out.strip().endswith("PASS") else 1)
+    assert out.count("PASS") + out.count("FAIL") == 1
+
+
+def test_default_command_is_unchanged(capsys):
+    main("--seeds 1 --budget 300 --tau 1 --jobs 2".split())
+    out = capsys.readouterr().out
+    assert "own" not in out and "oracle - uniform =" in out
+
+
+@pytest.mark.parametrize("arm, own", [("uniform", False), ("oracle_own", True)])
+def test_only_own_arms_use_own_operators(arm, own, monkeypatch):
+    seen = []
+
+    class Spy(Portfolio):
+        def __init__(self, *args, **kwargs):
+            seen.append(kwargs.get("own_operators", False))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr("physlaw.phase3.Portfolio", Spy)
+    _, log = run_arm(arm, "power_log", 1, 0.0, 300, None)
+    assert seen == [own]
+    assert log[0].weights[2] == pytest.approx(0.84 if own else 0.2)
+
+
+def test_own_and_first_gate_cannot_be_mixed():
+    with pytest.raises(SystemExit):
+        main("--seeds 1 --arms uniform oracle uniform_own oracle_own".split())

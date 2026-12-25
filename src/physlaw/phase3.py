@@ -17,9 +17,18 @@ from physlaw.phase2 import Interval, paired_interval
 from physlaw.portfolio import Allocate, Portfolio, RoundLog
 from physlaw.tasks import LAWS, make_data
 
-ARMS = ("uniform", "softmax", "oracle")
+FIRST_ARMS = ("uniform", "softmax", "oracle")
+OWN_ARMS = ("uniform_own", "oracle_own")  # each family has its own operators
+ARMS = FIRST_ARMS + OWN_ARMS
 EPSILON = 0.2
 NOISE_LEVELS = (0.0, 0.01)
+COMPARISONS = (
+    ("softmax", "uniform"),
+    ("oracle", "uniform"),
+    ("uniform_own", "uniform"),
+    ("oracle_own", "uniform"),
+    ("oracle_own", "uniform_own"),
+)
 # The value is the family the oracle favors.
 POOLED = {
     "power_log": "logarithmic",
@@ -36,11 +45,11 @@ Key = tuple[str, str, int, float]  # arm, law, seed, noise
 
 def allocation(arm: str, law: str, tau: float | None) -> Allocate:
     k = len(FAMILIES)
-    if arm == "uniform":
+    if arm in ("uniform", "uniform_own"):
         return lambda fitness: np.full(k, 1 / k)
     if arm == "softmax":
         return lambda fitness: weights(z_scores(fitness), EPSILON, tau)
-    if arm == "oracle":
+    if arm in ("oracle", "oracle_own"):
         return lambda fitness: favor(FAMILIES.index(FAVORED[law]), k, EPSILON)
     raise ValueError(f"unknown arm {arm!r}")
 
@@ -49,18 +58,20 @@ def run_arm(
     arm: str, law: str, seed: int, noise: float, budget: int, tau: float | None
 ) -> tuple[RunResult, list[RoundLog]]:
     data = make_data(LAWS[law], np.random.default_rng([seed, 0]), noise)
-    portfolio = Portfolio(data, budget, seed, allocation(arm, law, tau))
+    portfolio = Portfolio(
+        data, budget, seed, allocation(arm, law, tau), own_operators=arm in OWN_ARMS
+    )
     portfolio.run()
     return judge(law, seed, portfolio.best, portfolio.history, data), portfolio.log
 
 
 def pooled_difference(
-    results: dict[Key, RunResult], arm: str, seeds: list[int]
+    results: dict[Key, RunResult], arm: str, seeds: list[int], baseline: str = "uniform"
 ) -> dict[str, list[float]]:
-    """Recovery, arm minus uniform, per pooled law and seed, averaged over noise levels."""
+    """Recovery, arm minus baseline, per pooled law and seed, averaged over noise levels."""
 
     def difference(law: str, seed: int, noise: float) -> float:
-        a, b = (results[name, law, seed, noise].recovered for name in (arm, "uniform"))
+        a, b = (results[name, law, seed, noise].recovered for name in (arm, baseline))
         return float(a) - float(b)
 
     return {
@@ -71,6 +82,11 @@ def pooled_difference(
 
 def gate_passes(oracle: Interval) -> bool:
     return oracle[1] > 0
+
+
+def own_gate_passes(against_today: Interval, against_new: Interval) -> bool:
+    """Beating only the new uniform could mean that own operators weakened it."""
+    return against_today[1] > 0 and against_new[1] > 0
 
 
 def _left_family(log: list[RoundLog]) -> bool:
@@ -87,12 +103,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget", type=int, default=100_000, help="evaluations per run")
     parser.add_argument("--tau", type=float, help="softmax temperature")
     parser.add_argument("--jobs", type=int, default=4, help="parallel processes")
-    parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
+    parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(FIRST_ARMS))
     parser.add_argument("--log", help="write every round of every run here, as JSON lines")
     args = parser.parse_args(argv)
     arms = [a for a in ARMS if a in args.arms]
     if "softmax" in arms and not (args.tau and args.tau > 0):
         parser.error("the softmax arm needs --tau above 0")
+    if "oracle" in arms and "oracle_own" in arms:
+        parser.error("oracle and oracle_own belong to different gates; run them separately")
     if args.jobs < 1 or args.budget < 1 or min(args.seeds) < 0:
         parser.error("--jobs and --budget must be at least 1, and seeds cannot be negative")
     if args.log and os.path.exists(args.log):
@@ -112,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
             status = "undecided" if r.undecided else "missed"
             if r.recovered:
                 status = f"recovered at {r.evals_to_recovery}"
-            print(f"{noise:<5g} {arm:<8} {law:<18} seed {seed:<4} {status:<22} {r.expression}",
+            print(f"{noise:<5g} {arm:<11} {law:<18} seed {seed:<4} {status:<22} {r.expression}",
                   flush=True)
             if out:
                 row = {"arm": arm, "noise": noise, **asdict(r), "rounds": [asdict(e) for e in log]}
@@ -122,10 +140,10 @@ def main(argv: list[str] | None = None) -> int:
 
     for noise in NOISE_LEVELS:
         print(f"\nnoise {noise:g}: recovered runs of {len(seeds)}")
-        print(" " * 9, *(f"{law:>18}" for law in FAVORED))
+        print(" " * 12, *(f"{law:>18}" for law in FAVORED))
         for arm in arms:
             counts = (sum(results[arm, law, s, noise].recovered for s in seeds) for law in FAVORED)
-            print(f"{arm:<9}", *(f"{c:>18}" for c in counts))
+            print(f"{arm:<12}", *(f"{c:>18}" for c in counts))
 
     print()
     for arm in arms:
@@ -138,19 +156,27 @@ def main(argv: list[str] | None = None) -> int:
               f"final formula outside its family {np.mean(left):.0%}, mean share "
               + ", ".join(f"{f} {s:.0%}" for f, s in zip(FAMILIES, shares)))
 
-    if "uniform" not in arms:
-        return 0
-    print()
-    passed = None
-    for arm in arms[1:]:
-        interval = paired_interval(
-            pooled_difference(results, arm, seeds), np.random.default_rng(0), level=0.95
+    def compare(arm: str, baseline: str) -> Interval:
+        mean, low, high = interval = paired_interval(
+            pooled_difference(results, arm, seeds, baseline), np.random.default_rng(0), level=0.95
         )
-        mean, low, high = interval
-        print(f"recovery {arm} - uniform = {mean:+.3f} (95% interval {low:+.3f} to {high:+.3f})")
-        if arm == "oracle":
-            passed = gate_passes(interval)
-    if passed is None:
+        print(f"recovery {arm} - {baseline} = {mean:+.3f} "
+              f"(95% interval {low:+.3f} to {high:+.3f})")
+        return interval
+
+    print()
+    intervals = {
+        (arm, baseline): compare(arm, baseline)
+        for arm, baseline in COMPARISONS
+        if arm in arms and baseline in arms
+    }
+    today = intervals.get(("oracle_own", "uniform"))
+    new = intervals.get(("oracle_own", "uniform_own"))
+    if ("oracle", "uniform") in intervals:
+        passed = gate_passes(intervals["oracle", "uniform"])
+    elif today and new:
+        passed = own_gate_passes(today, new)
+    else:
         return 0
     print("PASS" if passed else "FAIL")
     return 0 if passed else 1
