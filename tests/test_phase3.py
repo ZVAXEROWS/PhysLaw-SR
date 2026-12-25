@@ -61,3 +61,20 @@ def test_one_arm_alone_skips_the_gate(capsys):
 def test_softmax_needs_a_temperature():
     with pytest.raises(SystemExit):
         main("--seeds 1 --arms softmax".split())
+
+
+@pytest.mark.parametrize("bad", ["--jobs 0", "--budget 0", "--seeds -1", ""])
+def test_an_existing_log_is_never_erased(bad, tmp_path, capsys):
+    log = tmp_path / "runs.jsonl"
+    log.write_text("earlier result\n")
+    with pytest.raises(SystemExit) as stop:
+        main(f"--seeds 1 --budget 300 --tau 1 --jobs 2 --log {log} {bad}".split())
+    assert stop.value.code == 2 and "usage" in capsys.readouterr().err
+    assert log.read_text() == "earlier result\n"
+
+
+def test_shares_describe_the_pooled_laws_only(capsys):
+    main("--seeds 1 --budget 2000 --tau 1 --jobs 2 --arms oracle".split())
+    line = next(s for s in capsys.readouterr().out.splitlines() if s.startswith("oracle: pooled laws"))
+    logistic = int(line.rsplit("logistic ", 1)[1].rstrip("%"))
+    assert logistic < 12  # about 4%; Hill, where the oracle favors logistic, would add 16

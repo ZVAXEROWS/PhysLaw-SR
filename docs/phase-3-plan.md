@@ -170,7 +170,7 @@ Rules for one round:
 1. Ask `allocate` for weights, using fitness from the end of the last round.
 2. Set every population's `progress` to the fraction of the total budget spent at the start of the round.
 3. `split` the round's budget, and `advance` each population by its share. Re-inject first, except in round 1. Re-injection is paid from the share.
-4. The order starts at family `round % 5`, so running out in the last round does not always hurt the same family.
+4. The order starts at family `round % 5`, so the order changes between rounds. (With 10 rounds the last one always ends at logistic; see the gate result.)
 
 Family `i` uses `default_rng([seed, 1, i])` in every arm. `.history` holds only improvements of the overall best, with shared-counter times.
 
@@ -276,7 +276,11 @@ Recovered runs of 24, Uniform / Softmax / Oracle:
 - **The trial gain of +0.18 did not hold up.** It was measured on the runs that chose the settings.
 - **The favored family is not always the useful one.** Oracle did no better than Uniform on power + log and Gaussian, and better on two exponentials and exponential + linear.
 - **Seen after the run, so only a hint:** at 1% noise Oracle − Uniform is +0.135 (+0.031 to +0.240); on clean data it is −0.031 (−0.146 to +0.083). Most of the noisy gain comes from one law, exponential + linear.
-- **Softmax gives logistic the largest share (36%),** although it is the correct family of none of these laws.
+- **Softmax gives logistic the largest share (34% on the pooled laws),** although it is the correct family of none of them.
+- **Why the oracle gains so little:** on clean data the correct family led only about 18 of Uniform's 61 recoveries. The other families can reach the same laws, and Oracle takes their budget away.
+- **Floor populations hardly evolve.** With 4% of the budget they get about 4,000 evaluations. In 6 repeated Oracle runs only 2 of 24 had finished filling. The design says they still evolve; at these settings that is mostly false.
+
+A fresh review found no bug behind the failure. It repeated 12 gate runs exactly. It also found that logistic, last in the final round of every run, loses up to 0.6% of the budget. This is the same in all arms and too small to matter. The share figures in the saved text output include Hill; the ones above do not.
 
 **As fixed in advance:** phase 4 does not start on these tasks.
 

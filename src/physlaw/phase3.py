@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
@@ -92,13 +93,17 @@ def main(argv: list[str] | None = None) -> int:
     arms = [a for a in ARMS if a in args.arms]
     if "softmax" in arms and not (args.tau and args.tau > 0):
         parser.error("the softmax arm needs --tau above 0")
+    if args.jobs < 1 or args.budget < 1 or min(args.seeds) < 0:
+        parser.error("--jobs and --budget must be at least 1, and seeds cannot be negative")
+    if args.log and os.path.exists(args.log):
+        parser.error(f"{args.log} already exists; choose another name")
     seeds = list(dict.fromkeys(args.seeds))
 
     keys: list[Key] = list(product(arms, FAVORED, seeds, NOISE_LEVELS))
     n = len(keys)
     results: dict[Key, RunResult] = {}
     logs: dict[Key, list[RoundLog]] = {}
-    out = open(args.log, "w") if args.log else None
+    out = open(args.log, "x") if args.log else None
     with ProcessPoolExecutor(args.jobs) as pool:
         runs = pool.map(run_arm, *zip(*keys), [args.budget] * n, [args.tau] * n)
         for key, (r, log) in zip(keys, runs):
@@ -124,11 +129,12 @@ def main(argv: list[str] | None = None) -> int:
 
     print()
     for arm in arms:
-        pooled = [results[k].recovered for k in keys if k[0] == arm and k[1] in POOLED]
-        left = [_left_family(logs[k]) for k in keys if k[0] == arm]
-        spent = np.array([logs[k][-1].spent for k in keys if k[0] == arm])
+        runs = [k for k in keys if k[0] == arm and k[1] in POOLED]
+        pooled = [results[k].recovered for k in runs]
+        left = [_left_family(logs[k]) for k in runs]
+        spent = np.array([logs[k][-1].spent for k in runs])
         shares = (spent / spent.sum(axis=1, keepdims=True)).mean(axis=0)
-        print(f"{arm}: pooled recovery {np.mean(pooled):.3f}, "
+        print(f"{arm}: pooled laws only: recovery {np.mean(pooled):.3f}, "
               f"final formula outside its family {np.mean(left):.0%}, mean share "
               + ", ".join(f"{f} {s:.0%}" for f, s in zip(FAMILIES, shares)))
 
