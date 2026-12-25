@@ -12,7 +12,7 @@ import numpy as np
 from physlaw.expr import to_text
 from physlaw.fitness import Counter
 from physlaw.population import Population
-from physlaw.recovery import is_recovered
+from physlaw.recovery import Undecided, is_recovered
 from physlaw.tasks import DEV_LAWS, make_data
 
 
@@ -23,6 +23,7 @@ class RunResult:
     recovered: bool
     evals_to_recovery: int | None
     expression: str
+    undecided: bool = False
 
 
 def run_one(law: str, seed: int, budget: int, noise: float = 0.0) -> RunResult:
@@ -32,15 +33,20 @@ def run_one(law: str, seed: int, budget: int, noise: float = 0.0) -> RunResult:
     population.run()
     if population.best is None:
         return RunResult(law, seed, False, None, "")
-    recovered = is_recovered(population.best.expr, target, data.test)
-    evals = None
-    if recovered:
-        evals = next(
-            spent
-            for spent, i in population.history
-            if is_recovered(i.expr, target, data.test)
-        )
-    return RunResult(law, seed, recovered, evals, to_text(population.best.expr))
+    text = to_text(population.best.expr)
+    try:
+        if not is_recovered(population.best.expr, target, data.test):
+            return RunResult(law, seed, False, None, text)
+    except Undecided as err:
+        print(f"{law} seed {seed}: recovery undecided ({err})", file=sys.stderr)
+        return RunResult(law, seed, False, None, text, undecided=True)
+    for spent, i in population.history:
+        try:
+            if is_recovered(i.expr, target, data.test):
+                break
+        except Undecided as err:
+            print(f"{law} seed {seed}: skipped at {spent} ({err})", file=sys.stderr)
+    return RunResult(law, seed, True, spent, text)
 
 
 def recovery_rate(results: Iterable[RunResult], law: str) -> float:
@@ -68,7 +74,10 @@ def main(argv: list[str] | None = None) -> int:
         n = len(runs)
         for r in pool.map(run_one, laws, run_seeds, [args.budget] * n, [args.noise] * n):
             results.append(r)
-            status = f"recovered at {r.evals_to_recovery}" if r.recovered else "missed"
+            if r.recovered:
+                status = f"recovered at {r.evals_to_recovery}"
+            else:
+                status = "undecided" if r.undecided else "missed"
             print(f"{r.law:<12} seed {r.seed:<4} {status:<22} {r.expression}", flush=True)
 
     print()

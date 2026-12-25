@@ -1,9 +1,11 @@
 import math
 
 import numpy as np
+import pytest
 
+from physlaw import recovery
 from physlaw.expr import X, const, node
-from physlaw.recovery import is_recovered
+from physlaw.recovery import Undecided, is_recovered
 from physlaw.tasks import DEV_LAWS, make_data
 
 C = const
@@ -107,3 +109,53 @@ def test_logistic_raised_to_almost_one():
     den = node("add", grow, node("div", C(20.0), node("pow", grow, C(0.5))))
     ratio = node("div", node("mul", C(4.0), grow), den)
     assert check("logistic", node("pow", ratio, node("log", C(2.71828))))
+
+
+def plus(name, *extra):
+    return node("add", DEV_LAWS[name].expr, *extra)
+
+
+def scaled_exp(c, rate):
+    return node("mul", C(c), node("exp", node("mul", C(rate), X)))
+
+
+def test_tiny_leftover_inside_a_function():
+    # Found by the search: log((1.68496 x)**2.3 - 3.69e-15)
+    inner = node("pow", node("mul", X, C(math.exp(1.2 / 2.3))), C(2.3))
+    assert check("logarithmic", node("log", node("sub", inner, C(3.69e-15))))
+
+
+def test_constant_part_that_overflows_to_zero():
+    # NumPy gives 0.5 ** (1 / 0) = 0, so the expression is the law
+    assert check("power", plus("power", node("pow", C(0.5), node("div", C(1.0), C(0.0)))))
+    tower = node("exp", node("exp", node("exp", C(5.0))))
+    assert check("power", plus("power", node("exp", node("sub", C(0.0), tower))))
+
+
+def test_symbolic_failure_is_undecided_not_a_crash(monkeypatch):
+    def fail(*_):
+        raise KeyError("ComplexInfinity")
+
+    monkeypatch.setattr(recovery, "_normal", fail)
+    with pytest.raises(Undecided):
+        check("power", DEV_LAWS["power"].expr)
+
+
+def test_slow_simplification_is_undecided(monkeypatch):
+    def hang(*_):
+        while True:
+            pass
+
+    monkeypatch.setattr(recovery, "_normal", hang)
+    monkeypatch.setattr(recovery, "TIME_LIMIT_S", 0.2)
+    with pytest.raises(Undecided):
+        check("power", DEV_LAWS["power"].expr)
+
+
+def test_large_terms_that_nearly_cancel_are_not_simplified_away():
+    x_term = node("sub", node("pow", X, C(1.0005)), X)
+    assert not check("power", plus("power", node("mul", C(500.0), x_term)))
+    growth = node("sub", node("exp", node("mul", C(1e-5), X)), C(1.0))
+    assert not check("power", plus("power", node("mul", C(5e4), growth)))
+    decay = node("sub", scaled_exp(1000.0, -0.60005), scaled_exp(1000.0, -0.6))
+    assert not check("exponential", plus("exponential", decay))

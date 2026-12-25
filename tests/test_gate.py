@@ -1,6 +1,8 @@
 import pytest
 
+from physlaw import gate
 from physlaw.gate import RunResult, gate_passes, main, run_one
+from physlaw.recovery import Undecided
 from physlaw.tasks import DEV_LAWS
 
 
@@ -37,3 +39,12 @@ def test_budget_too_small_for_any_candidate():
 def test_main_exit_code_is_failure_when_laws_are_missed(capsys):
     assert main(["--seeds", "0", "--budget", "1", "--jobs", "1"]) == 1
     assert "FAIL" in capsys.readouterr().out
+
+
+def test_undecided_run_is_reported_and_not_recovered(monkeypatch):
+    def undecided(*_):
+        raise Undecided("too slow")
+
+    monkeypatch.setattr(gate, "is_recovered", undecided)
+    res = run_one("power", seed=0, budget=2000)
+    assert res.undecided and not res.recovered and res.evals_to_recovery is None

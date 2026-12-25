@@ -57,3 +57,11 @@ def test_test_split_is_never_used():
     d = make_data(DEV_LAWS["power"], np.random.default_rng(0))
     bad = dataclasses.replace(d, test=Split(d.test.x, d.test.y * np.nan))
     assert run(data=d).best == run(data=bad).best
+
+
+def test_evolution_starts_when_distinct_trees_run_out():
+    # Fresh random trees of exp and log have at most 5 nodes; only breeding goes beyond.
+    data = make_data(DEV_LAWS["exponential"], np.random.default_rng(0))
+    p = Population(data, Counter(20000), np.random.default_rng(0), operators=("exp", "log"))
+    p.run()
+    assert any(i.expr.size > 5 for i in p.individuals)

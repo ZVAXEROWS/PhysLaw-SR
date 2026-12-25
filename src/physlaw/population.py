@@ -147,12 +147,19 @@ class Population:
         try:
             for s in self._seeds:
                 self._add(s)
-            while len(self.individuals) < self._search.population_size:
-                self._add(self._new_tree())
+            self._fill()
             while True:
                 self._step()
         except BudgetExhausted:
             pass
+
+    def _fill(self) -> None:
+        """Stop short when new trees stop helping, so a small operator set still evolves."""
+        failures = 0
+        while len(self.individuals) < self._search.population_size:
+            if self.individuals and failures >= self._search.duplicate_tries:
+                return
+            failures = 0 if self._add(self._new_tree()) else failures + 1
 
     def _step(self) -> None:
         child = self._breed()
@@ -166,11 +173,13 @@ class Population:
             self.individuals[slot] = scored
             self._index[skeleton(child)] = slot
 
-    def _add(self, e: Node) -> None:
+    def _add(self, e: Node) -> bool:
         scored = self._score(e)
-        if scored is not None and skeleton(e) not in self._index:
-            self._index[skeleton(e)] = len(self.individuals)
-            self.individuals.append(scored)
+        if scored is None or skeleton(e) in self._index:
+            return False
+        self._index[skeleton(e)] = len(self.individuals)
+        self.individuals.append(scored)
+        return True
 
     def _breed(self) -> Node:
         """A child worth scoring: small enough, and new unless only its constants moved."""

@@ -2,6 +2,9 @@
 
 import itertools
 import math
+import signal
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import numpy as np
 import sympy as sp
@@ -17,6 +20,8 @@ EXPONENT_SNAP = 1e-3
 MAX_SNAPPED_EXPONENT = 6  # larger integer powers of sums would explode on expansion
 NEGLIGIBLE_TERM = 1e-3
 MAX_UNORDERED_ARGS = 6
+MAX_SIMPLIFICATION_DRIFT = 1e-4  # NMSE between an expression and its normal form
+TIME_LIMIT_S = 10.0
 
 _OPS = {
     "add": lambda a, b: a + b,
@@ -29,24 +34,75 @@ _OPS = {
 }
 
 
+class Undecided(Exception):
+    """The symbolic check failed or ran out of time, so there is no answer."""
+
+
+class _TimeUp(BaseException):  # not an Exception, so SymPy cannot swallow it
+    pass
+
+
 def is_recovered(e: Node, law: Law, test: Split) -> bool:
+    """Raises Undecided when SymPy cannot settle it. Call from the main thread."""
     scale = float(np.var(test.y)) if np.ptp(test.y) > 0 else 1.0
     if not nmse(evaluate(e, test.x), test.y, scale) <= MAX_TEST_NMSE:
         return False
-    x = sp.Symbol("x", real=True, positive=True if test.x.min() > 0 else None)
-    found, target = (_snap_exponents(_to_sympy(i, x)) for i in (e, law.expr))
-    return any(
-        _same(form(found, x, test.x), form(target, x, test.x))
-        for form in (_normal, _normal_reciprocal)
-    )
+    try:
+        with _time_limit(TIME_LIMIT_S):
+            return _matches(e, law, test.x, scale)
+    except _TimeUp:
+        raise Undecided(f"no answer in {TIME_LIMIT_S} s") from None
+    except Exception as err:
+        raise Undecided(f"{type(err).__name__}: {err}") from err
+
+
+@contextmanager
+def _time_limit(seconds: float) -> Iterator[None]:
+    def stop(*_):
+        raise _TimeUp
+
+    previous = signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _matches(e: Node, law: Law, points: np.ndarray, scale: float) -> bool:
+    x = sp.Symbol("x", real=True, positive=True if points.min() > 0 else None)
+    found, target = (_clean(_to_sympy(i, x), x, points) for i in (e, law.expr))
+    values = evaluate(e, points)
+    for form, undo in ((_normal, lambda v: v), (_normal_reciprocal, lambda v: 1 / v)):
+        normal = form(found, x, points)
+        if _same(normal, form(target, x, points)):
+            # Simplifying can cancel large, nearly equal terms and change the function.
+            with np.errstate(all="ignore"):
+                drift = nmse(undo(_values(normal, x, points)), values, scale)
+            if drift <= MAX_SIMPLIFICATION_DRIFT:
+                return True
+    return False
 
 
 def _to_sympy(e: Node, x: sp.Symbol) -> sp.Expr:
     if e.op == "x":
         return x
-    if e.op == "const":
-        return sp.Float(e.value)
+    if not _has_x(e):
+        # NumPy's value, so that 0.5 ** (1 / 0) is 0 here as it is in the search.
+        return sp.Float(float(evaluate(e, np.zeros(1))[0]))
     return _OPS[e.op](*(_to_sympy(c, x) for c in e.children))
+
+
+def _has_x(e: Node) -> bool:
+    return e.op == "x" or any(_has_x(c) for c in e.children)
+
+
+def _clean(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
+    """Tidy fitted constants at every level, not only in the outermost sum."""
+    return _snap_exponents(e).replace(
+        lambda p: p.is_Add and p.has(x), lambda p: _drop_negligible(p, x, points)
+    )
 
 
 def _normal(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
@@ -116,8 +172,12 @@ def _drop_negligible(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> sp.Expr:
 
 
 def _magnitude(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> np.ndarray:
+    return np.abs(_values(e, x, points))
+
+
+def _values(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> np.ndarray:
     with np.errstate(all="ignore"):
-        return np.broadcast_to(np.abs(sp.lambdify(x, e, "numpy")(points)), points.shape)
+        return np.broadcast_to(sp.lambdify(x, e, "numpy")(points), points.shape)
 
 
 def _close(a: sp.Expr, b: sp.Expr, rtol: float) -> bool:
