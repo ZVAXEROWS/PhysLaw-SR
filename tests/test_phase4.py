@@ -1,4 +1,7 @@
 import json
+import os
+from concurrent.futures.process import BrokenProcessPool
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -304,15 +307,6 @@ def test_general_claim_needs_both_intervals(capsys):
     assert ": win\n" in main_part and "no claim" not in main_part and "other laws" in main_part
 
 
-def test_undecided_runs_make_the_verdict_provisional(capsys):
-    rows = full()
-    report(rows)
-    assert "PROVISIONAL" not in capsys.readouterr().out
-    rows[0]["undecided"] = True
-    report(rows)
-    assert "PROVISIONAL" in capsys.readouterr().out
-
-
 RUN = ["--seeds", "1", "2", "--budget", "300", "--arms", "uniform", "uniform_own"]
 
 
@@ -344,3 +338,106 @@ def test_report_refuses_a_log_that_does_not_match(tmp_path, capsys):
     assert code([*rows[:-1], json.dumps(other)]) == 2
     assert "does not match" in capsys.readouterr().err
     assert main(["report", "--seeds", "1", "--log", str(tmp_path / "none")]) == 2
+
+
+def undecided_in(rows, arm, count):
+    """Marks runs of one arm that were not recovered, one per seed and law."""
+    for r in [r for r in rows if r["arm"] == arm and not r["recovered"]][:count]:
+        r["undecided"] = True
+    return rows
+
+
+def deciding(rows, capsys):
+    report(rows)
+    return capsys.readouterr().out.split("DECIDES")[1].split("recovery rule - softmax")
+
+
+def test_a_verdict_stands_when_undecided_runs_cannot_change_it(capsys):
+    rows = undecided_in(full(lambda a, law, s: a == "softmax"), "uniform_own", 4)
+    first, _ = deciding(rows, capsys)
+    assert ": win\n" in first and "4 undecided or failed" in first and "same verdict" in first
+
+
+def test_a_verdict_that_undecided_runs_could_change_is_inconclusive(capsys):
+    rows = full()  # all equal, so equivalent
+    assert ": equivalent" in deciding(rows, capsys)[0]
+    first, second = deciding(undecided_in(rows, "uniform_own", 60), capsys)
+    assert ": inconclusive" in first and "equivalent" not in first
+    assert ": equivalent" in second and "undecided" not in second  # not one of its arms
+
+
+def test_the_general_claim_must_survive_undecided_runs(capsys):
+    lucky = list(BALANCED_DEV)[:4]
+    rows = full(lambda a, law, s: a == "softmax" and law in lucky)
+    assert "holds for other laws" in deciding(rows, capsys)[0]
+    for r in rows:
+        if r["arm"] == "uniform_own" and r["law"] in lucky[1:]:
+            r["undecided"] = True
+    first, _ = deciding(rows, capsys)
+    assert ": win\n" in first and "no claim beyond these laws" in first
+
+
+def test_a_run_that_raises_is_a_failed_row_and_the_rest_goes_on(tmp_path, monkeypatch, capsys):
+    real = phase4.run_arm
+
+    def sometimes(arm, law, seed, *rest):
+        if (arm, law, seed) == ("uniform_own", "exp_line", 2):
+            raise ZeroDivisionError("numbers")
+        return real(arm, law, seed, *rest)
+
+    monkeypatch.setattr(phase4, "run_arm", sometimes)
+    log = tmp_path / "f.jsonl"
+    assert main(["final", *RUN, "--jobs", "4", "--log", str(log)]) == 0
+    out = capsys.readouterr().out
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    failed = [r for r in rows if r["failed"]]
+    assert len(rows) == 80 and len(failed) == 2
+    for r in failed:
+        assert r["failed"] == "ZeroDivisionError" and r["undecided"] and not r["recovered"]
+    assert "failed 2" in out
+    assert main(["report", *RUN, "--log", str(log)]) == 0 and capsys.readouterr().out == out
+
+
+def die(*job):
+    os._exit(1)
+
+
+def test_a_killed_worker_stops_the_command(tmp_path, monkeypatch):
+    monkeypatch.setattr(phase4, "run_arm", die)
+    with pytest.raises(BrokenProcessPool):
+        main(["final", *RUN, "--jobs", "2", "--log", str(tmp_path / "f")])
+
+
+def test_hill_is_shown_but_never_pooled(capsys):
+    """The path of the real test, on rows written by hand with the names of development laws."""
+    won = {("softmax", "pow_decay", 1), ("softmax", "pow_inverse_line", 1), ("rule", "log_square", 2)}
+    rows = full(lambda *key: key in won)
+    wild = dict(size=999, test_error=99.0, extrapolation_error=77.0, evals_to_recovery=5)
+    hill = [
+        row(a, "hill", s, n, True, (100, 0, 0, 0, 0), undecided=False, **wild)
+        for a in phase4.READY_ARMS for s in (1, 2, 3, 4) for n in (0.0, 0.01)
+    ]
+    phase4._report_final(rows + hill, list(phase4.READY_ARMS), list(BALANCED_DEV), True)
+    out = capsys.readouterr().out
+    lines = [x.split() for x in out.splitlines() if x]
+    assert out.startswith("final test")
+    assert lines.count(["hill", "4", "4", "4", "4"]) == 2
+    assert ["power", "0", "0", "4", "0"] in lines and ["logarithmic", "0", "0", "0", "2"] in lines
+    assert ["exponential", "0", "0", "0", "0"] in lines
+    assert ["softmax", "20.0%", "40", "0.001", "0.01", "7"] in lines
+    decided = out.split("DECIDES")[1]
+    for r in hill:
+        r["undecided"] = True
+    phase4._report_final(rows + hill, list(phase4.READY_ARMS), list(BALANCED_DEV), True)
+    again = capsys.readouterr().out
+    assert again.split("DECIDES")[1] == decided and "undecided 0, failed 0" in again
+    assert "hill: undecided 32, failed 0" in again
+
+
+def test_the_two_errors_use_their_own_part_of_the_test_data():
+    data = phase4.make_data(phase4.LAWS["exp_line"], np.random.default_rng([1, 0]), 0.0)
+    y = data.test.y.copy()
+    y[phase4.N_TEST_PART:] += 1e6  # only beyond the range of x
+    shifted = replace(data, test=phase4.Split(data.test.x, y))
+    found = phase4._errors(phase4.LAWS["exp_line"].expr, shifted)
+    assert found["test_error"] < 1e-9 and found["extrapolation_error"] > 1

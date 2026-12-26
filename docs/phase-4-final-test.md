@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **approved with 70 seeds. The report is being built. The run itself needs a separate approval, and no test law was touched.**
+Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. The run itself needs a separate approval.** The test laws were screened in stage A, with an equal split and with the right family favored. Softmax and Rule never ran on them.
 
 **Goal:** Find out whether splitting the budget by scores, or by scores plus a fixed rule, recovers more laws than an equal split.
 
@@ -47,7 +47,9 @@ Only these two get a conclusion. Four more are printed and labelled "for informa
 | Contains 0, inside ±0.05 | Equivalent |
 | Anything else | Inconclusive |
 
-This verdict speaks about **these ten laws**. A second interval resamples the laws too. Only if that one is also entirely above 0 may the text say that the win should hold for other laws of this kind.
+This verdict speaks about **these ten laws**. A second interval resamples the laws too. Only if that one is also entirely above 0 may the text say that the win should hold for other laws of this kind, which means laws that pass the same screening.
+
+Two limits: each question has its own 95% interval, without a correction for asking two. And with only ten laws, the second interval is a little too narrow when laws differ a lot: in a simulation by the reviewer it covered the truth 92% instead of 95% of the time.
 
 ## Decision to approve: 70 seeds instead of 40
 
@@ -63,6 +65,8 @@ How often each choice reaches an answer, calculated from the spread in the saved
 | Win found, true gain 0.04 | 76% | 94% | 50% | 73% |
 | Win found, true gain 0.05 | 92% | 99% | 68% | 90% |
 | "Equivalent" found, true gain 0 | 83% | 99% | 37% | 79% |
+
+"Win found" includes wins too small to matter: with spread 0.30, 70 seeds and a true gain of 0.03, about 18 of the 75 points are of that kind.
 
 The stricter interval over laws stays weak in both cases: with a spread of 0.1 between laws and a true gain of 0.05, it confirms a win in only about a third of tests. More seeds do not repair that, only more laws would.
 
@@ -80,8 +84,9 @@ This change is made before any test law result exists. No seeds are added afterw
 
 `python -m physlaw.phase4 final --final --seeds 7000 ... 7069 --budget 100000 --jobs 8 --log FILE`
 
-- **Undecided runs** count as misses. If there are any, the verdict stays provisional until those formulas are checked again from the log without the time limit.
-- **A crash for a technical reason:** the run starts again with the same seeds and the same code, and this is recorded here. Nothing from the partial log is used to change anything.
+- **Undecided runs** count as misses in every table. For the two verdicts, the undecided runs of both arms are also set to the worst and to the best case. If the verdict is the same in all three cases, it stands. Otherwise it is "inconclusive". The same holds for the claim about other laws. Nothing is checked again by hand.
+- **An error inside one run** does not stop the others. That run gets a row marked as failed and is treated like an undecided one.
+- **If the whole command dies** (a process is killed, the computer stops), it starts again with the same seeds and the same code, and this is recorded here. The partial log is not looked at.
 - **Any verdict ends phase 4.** Settings, laws and rules are not changed to improve the result.
 
 ## Also reported, without deciding anything
@@ -135,7 +140,7 @@ This change is made before any test law result exists. No seeds are added afterw
 
 ### Task 2: Review and run
 
-- [ ] One fresh review of the report and this plan, because the test laws can be used only once. Fix what matters, commit.
+- [x] One fresh review of the report and this plan, because the test laws can be used only once. Fix what matters, commit. (Nothing critical, two important gaps in the rules above, four minor points; all fixed. No test law was run in the review.)
 - [ ] **Stop. Ask the user to approve the run.**
 - [ ] Run it once with a clean, committed tree, and record the commit here.
 - [ ] Recalculate both verdicts from the log with separate code.

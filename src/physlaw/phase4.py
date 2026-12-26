@@ -188,10 +188,29 @@ def differences(rows: list[Row], arm: str, baseline: str, laws: Iterable[str]) -
     }
 
 
+def _run_safely(
+    arm: str, law: str, seed: int, noise: float, budget: int,
+    settings: Settings | None = None, *rest: object,
+) -> Row:
+    """An error in one run must not end hours of others: it gives a row without a result."""
+    try:
+        return run_arm(arm, law, seed, noise, budget, settings, *rest) | {"failed": None}
+    except Exception as err:
+        print(f"{arm} {law} seed {seed} noise {noise:g}: {type(err).__name__}: {err}",
+              file=sys.stderr)
+        return {
+            "arm": arm, "settings": asdict(settings) if settings else None, "noise": noise,
+            "budget": budget, "law": law, "seed": seed, "recovered": False,
+            "evals_to_recovery": None, "expression": "", "undecided": True, "size": None,
+            "test_error": None, "extrapolation_error": None, "rounds": [],
+            "failed": type(err).__name__,
+        }
+
+
 def _run_all(jobs: list[tuple], processes: int, log: str) -> list[Row]:
     rows = []
     with open(log, "x") as out, ProcessPoolExecutor(processes) as pool:
-        for row in pool.map(run_arm, *zip(*jobs)):
+        for row in pool.map(_run_safely, *zip(*jobs)):
             rows.append(row)
             print(json.dumps(row, allow_nan=False), file=out, flush=True)
     return rows
@@ -262,18 +281,46 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
     for pair in filter(both, FOR_INFORMATION):
         print(f"  {_compared(pair, _interval(rows, pair, laws))}")
 
-    undecided = sum(r["undecided"] for r in rows)
-    print(f"\nruns {len(rows)}, undecided {undecided}")
-    if undecided:
-        print("PROVISIONAL: check the undecided formulas again without the time limit")
+    print(f"\nruns {len(rows)}: {_troubles(pooled)}")
+    if len(pooled) < len(rows):
+        print(f"{REPORTED}: {_troubles([r for r in rows if r['law'] == REPORTED])}")
     print("\nDECIDES")
     for pair in filter(both, DECIDING):
-        i = _interval(rows, pair, laws)
-        wide = general_interval(differences(rows, *pair, laws), np.random.default_rng(0))
-        claim = "holds for other laws of this kind" if above_zero(i) and above_zero(wide) else (
-            "no claim beyond these laws")
-        print(f"{_compared(pair, i)}: {verdict(i)}")
-        print(f"  with laws resampled too {wide[1]:+.3f} to {wide[2]:+.3f}: {claim}")
+        cases = _cases(pooled, pair)
+        intervals = [_interval(c, pair, laws) for c in cases]
+        wide = [
+            general_interval(differences(c, *pair, laws), np.random.default_rng(0)) for c in cases
+        ]
+        verdicts = {verdict(i) for i in intervals}
+        final_verdict = verdicts.pop() if len(verdicts) == 1 else "inconclusive"
+        general = all(map(above_zero, intervals + wide))
+        claim = "holds for other laws of this kind" if general else "no claim beyond these laws"
+        print(f"{_compared(pair, intervals[0])}: {final_verdict}")
+        print(f"  with laws resampled too {wide[0][1]:+.3f} to {wide[0][2]:+.3f}: {claim}")
+        if len(cases) > 1:
+            count = sum(r["undecided"] for r in pooled if r["arm"] in pair)
+            effect = "could change the verdict" if verdicts else "same verdict in every case"
+            print(f"  {count} undecided or failed runs: {effect}")
+
+
+def _troubles(rows: list[Row]) -> str:
+    failed = sum(bool(r.get("failed")) for r in rows)
+    return f"undecided {sum(r['undecided'] for r in rows) - failed}, failed {failed}"
+
+
+def _cases(rows: list[Row], pair: tuple[str, str]) -> list[list[Row]]:
+    """Undecided runs as misses, then as bad and as good as possible for the first arm."""
+    if not any(r["undecided"] for r in rows if r["arm"] in pair):
+        return [rows]
+
+    def filled(good: bool) -> list[Row]:
+        return [
+            r | {"recovered": good == (r["arm"] == pair[0])}
+            if r["undecided"] and r["arm"] in pair else r
+            for r in rows
+        ]
+
+    return [rows, filled(False), filled(True)]
 
 
 def _interval(rows: list[Row], pair: tuple[str, str], laws: Iterable[str]) -> Interval:
@@ -296,19 +343,19 @@ def misleading(rows: list[Row], families: dict[str, str]) -> list[str]:
     """Laws whose best score after round 1 of uniform_own is rarely that of the right family."""
     right = {law: [] for law in families}
     for r in rows:
-        if r["arm"] == "uniform_own" and r["law"] in families:
+        if r["arm"] == "uniform_own" and r["law"] in families and r["rounds"]:
             scores = [-1.0 if f is None else f for f in r["rounds"][0]["fitness"]]
             right[r["law"]].append(accuracy(scores, FAMILIES.index(families[r["law"]])))
-    return [law for law, v in right.items() if np.mean(v) < MISLEADING - 1e-9]
+    return [law for law, v in right.items() if v and np.mean(v) < MISLEADING - 1e-9]
 
 
 def own_share(rows: list[Row], arm: str, families: dict[str, str]) -> float:
     """Share of all evaluations that went to the right family."""
     spent = [
         (r["rounds"][-1]["spent"], FAMILIES.index(families[r["law"]]))
-        for r in rows if r["arm"] == arm and r["law"] in families
+        for r in rows if r["arm"] == arm and r["law"] in families and r["rounds"]
     ]
-    return sum(s[own] for s, own in spent) / sum(sum(s) for s, _ in spent)
+    return sum(s[own] for s, own in spent) / max(1, sum(sum(s) for s, _ in spent))
 
 
 def _read_log(log: str, jobs: list[tuple]) -> list[Row] | None:
