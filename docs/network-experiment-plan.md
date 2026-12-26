@@ -1,6 +1,6 @@
 # Experiment: Network-Assisted Symbolic Regression
 
-Status: **built and tested, no benchmark has run.** Separate from phases 1 to 5. The existing search and all recorded results stay unchanged.
+Status: **ran once on the development laws: inconclusive, see the [result](#result).** The test laws are untouched. Separate from phases 1 to 5. The existing search and all recorded results stay unchanged.
 
 **Question:** does a neural network between the data and the search give equations that behave closer to the true function than searching the raw data?
 
@@ -62,7 +62,29 @@ An equation without a finite value at some point gets no error number, counts as
 
 **Verdict, fixed now:** `log10(RMSE network / RMSE original)` per law and seed, averaged over noise levels, 95% paired interval over seeds, and a second one with laws resampled too. Below 0 means the network helps. Errors are first divided by the output range and limited to 1e-6 to 1e3 of it, so that meaningless digits or one exploding equation cannot decide the result. Recovery difference is second. No verdict from single examples, and none with fewer than 5 seeds.
 
-## Running it, later
+## Result
+
+Ten development laws, 5 seeds, two noise levels, 100,000 evaluations: 100 runs per pipeline, none failed.
+
+**Verdict: inconclusive.** log10(RMSE network / RMSE original) = +0.240, 95% interval −0.054 to +0.525. Above 0 means that the network is worse. With the laws resampled too: −0.180 to +0.610.
+
+| | Clean, original | Clean, network | 1% noise, original | 1% noise, network |
+|---|---|---|---|---|
+| Recovered, constants within 1% | 29 of 50 | 25 of 50 | 9 of 50 | 7 of 50 |
+| Exact | 29 | 3 | 0 | 0 |
+| Median accuracy % | 100 | 100 | 99.6 | 99.6 |
+| Median total seconds | 10.7 | 11.5 | 11.6 | 14.6 |
+
+- **No sign that the network helps.** The error leans against it on clean data (+0.424, −0.129 to +0.947) and is level with 1% noise (+0.057, −0.180 to +0.301). Neither interval excludes 0, so this does not show that it hurts either.
+- **Recovery** points the same way: −6 points (−14 to +2).
+- **Exact matches are not a fair comparison.** The constants are fitted to the network's predictions, so they are slightly off even when the formula is right.
+- **Accuracy hides the difference.** Both pipelines score almost the same, which is why the verdict uses RMSE.
+- **Compared with experiment A**, where the old network clearly lost recovery (33 of 75 against 51), the gap is smaller. The laws, seeds and budget differ too, so this does not prove that the better training closed it.
+- The smoothing control was needed only if the network won, so it is not run.
+
+The verdict was recalculated from the saved predictions with separate code. Report with all laws and plots: [results/network/report.md](../results/network/report.md).
+
+## Running it
 
 ```bash
 uv run python -m physlaw.network_experiment run --seeds SEEDS --jobs 4 --out results/network
@@ -76,7 +98,7 @@ Development laws run by default. `--final` uses the ten test laws: only after th
 |---|---|
 | `report.md` | For every law: the three functions, all measures, costs and plots. Then the verdict |
 | `log.jsonl` | The plan, then every run with its equation in full precision (`equation`), errors and costs |
-| `predictions/` | One CSV per law, seed and noise level: x, the three outputs and both errors at the 1,000 points. Always made again from the log |
+| `predictions/` | One CSV per law, seed and noise level: x, the three outputs and both errors at the 1,000 points. Always made again from the log, so they are not in git |
 | `plots/` | Functions and errors per law and noise level, and MAE and RMSE of all laws |
 
 - An interrupted run continues with the same command. `report --out FOLDER` writes the report again.
@@ -92,4 +114,4 @@ One fresh review: no critical finding, 4 important, 6 minor, all fixed. The impo
 
 - **Derivative matching:** a separate later experiment.
 - **A smoothing control.** Experiment A also ran a plain smoothing curve, which beat the network (42 of 75). If the network wins here, that control is needed before saying that the *network* helped, not smoothing in general.
-- **Benchmarks.** They wait for the user. The ten test laws need `--final` and stay untouched until then.
+- **The ten test laws.** They need `--final` and a separate decision.

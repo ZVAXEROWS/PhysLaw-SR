@@ -12,7 +12,7 @@ Given points `(x, y)`, the search looks for a formula such as `4 / (1 + 20·exp(
 - **Shown:** the simple formulas do not get there. Following the validation scores gains only 2.5 points over an equal split, and a fixed rule on top adds nothing.
 - **Open:** whether any method, including an LLM, can find the right hypothesis early enough.
 - **Not tested:** the LLM. The code for it exists, but no LLM has allocated any budget yet.
-- **Built, not measured:** small formula edits chosen by an LLM, the comparison with PySR and a small version of LLM-SR, and a neural network placed between the data and the search.
+- **Built, not measured:** small formula edits chosen by an LLM and the comparison with PySR and a small version of LLM-SR.
 
 ## Latest result: simple allocation helps very little
 
@@ -74,7 +74,7 @@ Each test has its pass rule and seeds fixed before it runs. Failed tests stay on
 | Does an LLM name the right hypothesis more often than chance? | – | Not run |
 | Do edits chosen by an LLM beat no edits, and random edits? | – | Not run |
 | Comparison with PySR and a small LLM-SR | – | Not run |
-| Does a neural network between the data and the search give equations closer to the true function? | – | Not run |
+| Does a neural network between the data and the search give equations closer to the true function? | 200 | **Inconclusive:** error 1.7× as large, 0.9× to 3.4×. Development laws only |
 
 What the tests taught so far:
 
@@ -82,7 +82,7 @@ What the tests taught so far:
 - **Hypotheses must really differ.** With the same operators everywhere, other searches often find a law before the "right" one does, and there is little left to allocate.
 - **Early scores are a weak guide.** After the first round, the best score belongs to the right hypothesis in about 28% of runs. Chance is 20%.
 - **So following scores is not enough.** In the final test it helped only on laws where the early scores pointed the right way.
-- **A weak network makes the search worse.** In an earlier side experiment, searching a network's output recovered 33 of 75 laws, and searching the raw data 51 of 75. That network was undertrained. A better-trained version is ready to run.
+- **A weak network makes the search worse.** In an earlier side experiment, searching a network's output recovered 33 of 75 laws, and searching the raw data 51 of 75. That network was undertrained. A better-trained version came closer but still showed no benefit: 32 of 100 laws against 38 of 100.
 
 The LLM test was planned with a paid service and cancelled because this project spends no money. A free pilot with a small local model was built, but on this computer it was only fast enough with the model's thinking turned off, so it was skipped. Neither is a negative result.
 
@@ -101,7 +101,7 @@ Every prediction counts as one evaluation, including those used to fit constants
 Running now, in this order:
 
 - [x] Final test of phase 4: do scores, or scores plus the rule, beat an equal split? Scores barely, the rule adds nothing
-- [ ] Neural network experiment on the development laws, 5 seeds
+- [x] Neural network experiment on the development laws, 5 seeds: inconclusive, no sign that it helps
 - [ ] Pilot: does the free local model name the right hypothesis more often than chance?
 
 After that:
@@ -110,7 +110,6 @@ After that:
 - [ ] Formula edits: none, random, or chosen by the LLM
 - [ ] Comparison with the small LLM-SR
 - [ ] Install PySR and compare with it at equal evaluations and at equal time
-- [ ] A plain smoothing control. Only if the neural network wins
 - [ ] Derivative matching: plan it as its own experiment
 
 ## Limits
@@ -166,4 +165,5 @@ It writes a report with the true function and both discovered equations for ever
 - [Final test](docs/phase-4-final-test.md): the rules fixed in advance, and the result
 - [Network experiment](docs/network-experiment-plan.md): search the raw data, or the predictions of a neural network
 - [Phase 5](docs/phase-5-plan.md): the editor, the comparison, and what to measure in which order
+- [Network results](results/network/report.md): every law with its equations, errors and plots
 - Results in detail: [phase 2](docs/phase-2-plan.md#gate-result-fail), [harder laws](docs/phase-2-hard-laws-test.md#result-fail), [phase 3](docs/phase-3-plan.md#gate-result-fail), [own operators](docs/phase-3-own-operators-test.md#result-pass), [balanced laws](docs/phase-4-plan.md#gate-a-result-pass), [tuning](docs/phase-4-plan.md#tuning-result), [local model trial](docs/phase-4-local-pilot.md#trial-result)
