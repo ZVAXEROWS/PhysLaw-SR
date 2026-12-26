@@ -11,7 +11,7 @@ Given points `(x, y)`, the search looks for a formula such as `4 / (1 + 20·exp(
 - **Shown:** on ten laws balanced across the hypotheses, giving more budget to the right hypothesis nearly doubles the number of laws found.
 - **Open:** whether any method can find the right hypothesis early enough to use that. The final test of the simple formulas is ready but has not run.
 - **Not tested:** the LLM. The code for it exists, but no LLM has allocated any budget yet.
-- **Built, not measured:** small formula edits chosen by an LLM, and the comparison with PySR and a small version of LLM-SR.
+- **Built, not measured:** small formula edits chosen by an LLM, the comparison with PySR and a small version of LLM-SR, and a neural network placed between the data and the search.
 
 ## Latest result: allocation matters
 
@@ -63,6 +63,7 @@ What the tests taught so far:
 - **Simple laws cannot test evolution.** On clean data, random formulas plus constant fitting solve four of the five before evolution starts.
 - **Hypotheses must really differ.** With the same operators everywhere, other searches often find a law before the "right" one does, and there is little left to allocate.
 - **Early scores are a weak guide.** After the first round, the best score belongs to the right hypothesis in about 28% of runs. Chance is 20%.
+- **A weak network makes the search worse.** In an earlier side experiment, searching a network's output recovered 33 of 75 laws, and searching the raw data 51 of 75. That network was undertrained. A better-trained version is ready to run.
 
 The LLM test was planned with a paid service and cancelled because this project spends no money. A free pilot with a small local model was built, but on this computer it was only fast enough with the model's thinking turned off, so it was skipped. Neither is a negative result.
 
@@ -99,7 +100,15 @@ To compare the ways of splitting the budget on development laws:
 uv run python -m physlaw.phase4 final --seeds 1 2 --budget 5000 --jobs 4 --log try.jsonl
 ```
 
-**Please do not add `--final`.** It runs the ten test laws, which are kept unseen for one single run.
+To try the network experiment on development laws:
+
+```bash
+uv run python -m physlaw.network_experiment run --seeds 1 2 --budget 5000 --jobs 4 --out try-network
+```
+
+It writes a report with the true function and both discovered equations for every law, plots, and the errors at 1,000 points. A run this small only shows that it works: a verdict needs at least 5 seeds.
+
+**Please do not add `--final` to any command.** It runs the ten test laws, which are kept unseen until the final test.
 
 ## Where things are
 
@@ -110,7 +119,7 @@ uv run python -m physlaw.phase4 final --seeds 1 2 --budget 5000 --jobs 4 --log t
 | `src/physlaw/advice.py`, `llm.py`, `local.py` | Advice: the fixed rule, and clients for an LLM |
 | `src/physlaw/recovery.py` | The check for the true law |
 | `src/physlaw/editor.py`, `baselines.py` | Small formula edits, PySR and a small LLM-SR |
-| `src/physlaw/network.py`, `function_error.py`, `network_experiment.py` | The network experiment and its 1,000-point comparison |
+| `src/physlaw/network.py`, `function_error.py`, `plots.py`, `network_experiment.py` | The network experiment, its 1,000-point comparison and its plots |
 | `src/physlaw/phase4.py`, `phase5.py` | The experiments that are ready to run |
 | `results/` | Output of the tests from phase 2 on, including failed ones |
 
