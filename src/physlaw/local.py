@@ -59,11 +59,16 @@ class LocalConfig:
     def most(self, request: dict) -> float:
         return 0.0
 
+    def prompt(self, e: Evidence) -> tuple[str, str, str, dict]:
+        """System text, question, and the name and schema of the answer."""
+        return SYSTEM, f"{question(e)}\n\n{FORMAT}", "advice", SCHEMA
+
     def request(self, e: Evidence, repeat: int, attempt: int) -> dict:
+        system, asked, name, schema = self.prompt(e)
         request = {
             "messages": [
-                {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"{question(e)}\n\n{FORMAT}"},
+                {"role": "system", "content": system},
+                {"role": "user", "content": asked},
             ],
             "temperature": 0.6,
             "top_p": 0.95,
@@ -78,7 +83,7 @@ class LocalConfig:
         }
         if self.enforce:
             request["response_format"] = {
-                "type": "json_schema", "json_schema": {"name": "advice", "schema": SCHEMA},
+                "type": "json_schema", "json_schema": {"name": name, "schema": schema},
             }
         return request
 

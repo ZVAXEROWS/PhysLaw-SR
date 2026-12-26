@@ -28,6 +28,8 @@ from physlaw.tasks import Data, Split
 P_EARLY_LEAF = 0.3
 CONSTANT_RANGE = 3.0
 MUTATION_DEPTH = 2
+# Nodes that structural edits may add to one line of descent. The smallest law has 5.
+MAX_INSERTED = 4
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,15 @@ class Individual:
     expr: Node
     base: float
     val_fitness: float
+    edits: frozenset[tuple[int, int]] = frozenset()  # (number, nodes added) of each ancestor edit
+
+    @property
+    def edited(self) -> int:
+        return _added(self.edits)
+
+
+def _added(edits: frozenset[tuple[int, int]]) -> int:
+    return sum(nodes for _, nodes in edits)
 
 
 def random_tree(rng: np.random.Generator, operators: tuple[str, ...], max_depth: int = 4) -> Node:
@@ -146,6 +157,8 @@ class Population:
         self._filled = False
         self._failures = 0
         self._index: dict[str, int] = {}
+        self._child_edits: frozenset[tuple[int, int]] = frozenset()  # set by _breed
+        self._edit_number = 0
         self._data = data
         self._scale = y_scale(data.train)
         self._rng = rng
@@ -196,13 +209,30 @@ class Population:
 
     def _step(self) -> None:
         child = self._breed()
-        scored = self._score(child)
-        if scored is None:
-            return
-        twin = self._index.get(skeleton(child))
+        scored = self._score(child, self._child_edits)
+        if scored is not None:
+            self._challenge(scored)
+
+    def _challenge(self, scored: Individual) -> bool:
+        """It replaces its twin, or else a weak individual, if it is fitter."""
+        twin = self._index.get(skeleton(scored.expr))
         slot = self._tournament(worst=True) if twin is None else twin
-        if self._fitness(scored) > self._fitness(self.individuals[slot]):
-            self._replace_at(slot, scored)
+        if self._fitness(scored) <= self._fitness(self.individuals[slot]):
+            return False
+        self._replace_at(slot, scored)
+        return True
+
+    def challenge_edited(self, e: Node, origin: Individual, added: int) -> bool | None:
+        """Judge an edit of `origin` like any child. None when the result is not valid."""
+        edits = origin.edits
+        if added:
+            self._edit_number += 1
+            edits |= {(self._edit_number, added)}
+        if _added(edits) > MAX_INSERTED:
+            raise ValueError("this lineage has no room for the edit")
+        with self._charged():
+            scored = self._score(e, edits)
+        return None if scored is None else self._challenge(scored)
 
     def _replace_at(self, slot: int, scored: Individual) -> None:
         del self._index[skeleton(self.individuals[slot].expr)]
@@ -220,17 +250,21 @@ class Population:
     def _breed(self) -> Node:
         """A child worth scoring: small enough, and new unless only its constants moved."""
         for _ in range(self._search.duplicate_tries):
-            parent = self.individuals[self._tournament()].expr
+            chosen = self.individuals[self._tournament()]
+            parent, edits = chosen.expr, chosen.edits
             if self._rng.random() < self._search.p_crossover:
-                other = self.individuals[self._tournament()].expr
-                child = crossover(parent, other, self._rng)
+                other = self.individuals[self._tournament()]
+                child = crossover(parent, other.expr, self._rng)
+                edits |= other.edits
             else:
                 child = mutate(parent, self._rng, self._operators)
-            if child.size > self._fit.max_size or child == parent:
+            if child.size > self._fit.max_size or child == parent or _added(edits) > MAX_INSERTED:
                 continue
             key = skeleton(child)
             if key not in self._index or key == skeleton(parent):
+                self._child_edits = edits
                 return child
+        self._child_edits = frozenset()
         return self._sized_tree()
 
     def _new_tree(self) -> Node:
@@ -259,7 +293,9 @@ class Population:
         lam = lambda_at(t, self._fit)
         return penalized(i.base, i.expr.size, lam, self._fit)
 
-    def _score(self, e: Node) -> Individual | None:
+    def _score(
+        self, e: Node, edits: frozenset[tuple[int, int]] = frozenset()
+    ) -> Individual | None:
         """None when the expression is invalid on a split or breaks a hard constraint."""
         fitted, train_err = fit_constants(e, self._data.train, self.counter)
         if not math.isfinite(train_err):
@@ -282,6 +318,7 @@ class Population:
             val_fitness=penalized(
                 accuracy(val_err), e.size, self._fit.lambda_fixed, self._fit
             ),
+            edits=edits,
         )
         if self.best is None or scored.val_fitness > self.best.val_fitness:
             self.best = scored

@@ -118,12 +118,16 @@ class LLMConfig:
         return self.request(e, 0, 0)
 
 
-def question(e: Evidence) -> str:
+def evidence_values(e: Evidence) -> dict:
     residuals = {}
     for r in e.residuals:
         values = asdict(r)
         residuals[values.pop("family")] = None if r.averages is None else values
-    return FIELDS + json.dumps({"shape": e.shape, "residuals": residuals}, allow_nan=False)
+    return {"shape": e.shape, "residuals": residuals}
+
+
+def question(e: Evidence) -> str:
+    return FIELDS + json.dumps(evidence_values(e), allow_nan=False)
 
 
 def accuracy(advice: Sequence[float], correct: int) -> float:
@@ -164,8 +168,8 @@ def _may_pass(err: Exception) -> bool:
     return busy or _never_connected(err)
 
 
-def _problem(reply) -> tuple[str | None, list[float] | None, str]:
-    """What is wrong with a reply (None: nothing), the advice, and the text."""
+def _opinions(reply) -> tuple[str | None, list[dict] | None, str]:
+    """What is wrong with a reply (None: nothing), its object per family, and the text."""
     texts = [b.text for b in reply.content or [] if b.type == "text"]
     text = texts[-1] if texts else ""
     if reply.stop_reason != "end_turn":
@@ -176,10 +180,8 @@ def _problem(reply) -> tuple[str | None, list[float] | None, str]:
         return "not JSON", None, text
     if not isinstance(answer, dict) or set(answer) != set(FAMILIES):
         return "wrong families", None, text
-    advice = [v.get("advice") if isinstance(v, dict) else None for v in map(answer.get, FAMILIES)]
-    if not all(type(a) in (int, float) and -1 <= a <= 1 for a in advice):
-        return "advice is not a number from -1 to 1", None, text
-    return None, advice, text
+    opinions = [v if isinstance(v, dict) else {} for v in map(answer.get, FAMILIES)]
+    return None, opinions, text
 
 
 class Advisor:
@@ -196,11 +198,22 @@ class Advisor:
         self._cap = cap_usd
         self._client = client
         self._offset = 0  # how far the record has been read
-        self._answers: dict[str, list[list[float] | None]] = defaultdict(list)
+        self._answers: dict[str, list[list | None]] = defaultdict(list)
         self._costs: dict[str, float] = {}  # per call; the maximum while its cost is unknown
 
     def __call__(self, e: Evidence) -> np.ndarray:
         return self.ask(e)
+
+    def _check(self, opinions: list[dict]) -> tuple[str | None, list | None]:
+        """What is wrong with an answer (None: nothing), and what to keep of it."""
+        advice = [o.get("advice") for o in opinions]
+        if not all(type(a) in (int, float) and -1 <= a <= 1 for a in advice):
+            return "advice is not a number from -1 to 1", None
+        return None, advice
+
+    def _result(self, advice: list | None) -> np.ndarray:
+        """None: every try was a bad answer."""
+        return np.zeros(len(FAMILIES)) if advice is None else np.array(advice, dtype=float)
 
     def ask(self, e: Evidence, repeat: int = 0) -> np.ndarray:
         """A repeat above 0 asks the same question again, to see how stable the answer is."""
@@ -211,9 +224,9 @@ class Advisor:
                 with self._open_record():
                     known = self._answers.get(key, [])
                     if known and known[-1] is not None:
-                        return np.array(known[-1], dtype=float)
+                        return self._result(known[-1])
                 if len(known) >= TRIES:
-                    return np.zeros(len(FAMILIES))
+                    return self._result(None)
                 self._send_when_free(key, repeat, self.config.request(e, repeat, len(known)))
 
     def spent(self) -> float:
@@ -222,7 +235,7 @@ class Advisor:
             return sum(self._costs.values())
 
     def failed(self) -> int:
-        """Questions that ended in zeros because every try was a bad answer."""
+        """Questions that ended without a result because every try was a bad answer."""
         with self._open_record():
             return sum(len(a) >= TRIES and a[-1] is None for a in self._answers.values())
 
@@ -266,7 +279,10 @@ class Advisor:
                     })
             raise
         seconds = time.monotonic() - began
-        problem, advice, text = _problem(reply)
+        problem, opinions, text = _opinions(reply)
+        advice = None
+        if problem is None:
+            problem, advice = self._check(opinions)
         used = reply.usage
         tokens = (used.input_tokens, used.output_tokens) if used else (None, None)
         with self._open_record() as f:
