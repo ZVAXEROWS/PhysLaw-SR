@@ -1,12 +1,14 @@
 import dataclasses
+import hashlib
 
 import numpy as np
+import pytest
 
 from physlaw.constraints import Constraints
-from physlaw.expr import evaluate
-from physlaw.fitness import Counter
+from physlaw.expr import evaluate, to_text
+from physlaw.fitness import Counter, FitnessConfig, lambda_at, penalized
 from physlaw.population import Population, SearchConfig
-from physlaw.tasks import DEV_LAWS, Data, Split, make_data
+from physlaw.tasks import DEV_LAWS, LAWS, Data, Split, make_data
 
 SMALL = SearchConfig(population_size=30)
 
@@ -95,3 +97,46 @@ def test_run_ends_when_almost_nothing_is_allowed():
     c = Constraints(hard=("increasing", "decreasing", "positive"))
     p = run(operators=("exp",), budget=1000, constraints=c)
     assert p.counter.spent == 1000
+
+
+def record(p):
+    lines = [f"{t} {to_text(i.expr)}" for t, i in p.history]
+    return lines + [to_text(i.expr) for i in p.individuals]
+
+
+@pytest.mark.parametrize("law, digest", [("logistic", "8a3b0d1a908532b4"), ("hill", "94fc9dbeeb398f5b")])
+def test_run_is_unchanged(law, digest):
+    p = run(data=make_data(LAWS[law], np.random.default_rng(0)))
+    assert p.counter.spent == 5000
+    assert hashlib.sha256("\n".join(record(p)).encode()).hexdigest()[:16] == digest
+
+
+def paused(law="hill"):
+    data = make_data(LAWS[law], np.random.default_rng(0))
+    return Population(data, Counter(50_000), np.random.default_rng(0), search=SMALL)
+
+
+def test_rounds_do_not_change_the_search():
+    whole, parts = paused(), paused()
+    whole.progress = parts.progress = 0.5
+    whole.advance(6000)
+    for _ in range(60):
+        parts.advance(100)
+    assert len(whole.individuals) == 30
+    assert whole.spent == parts.spent == parts.counter.spent
+    assert record(whole) == record(parts)
+
+
+def test_overspend_is_paid_back():
+    p = paused()
+    for _ in range(50):
+        p.advance(10)
+    assert 0 <= p.spent - 500 <= 210
+
+
+def test_progress_sets_the_penalty():
+    p = paused()
+    p.advance(500)
+    p.progress = 1.0
+    i, cfg = p.individuals[0], FitnessConfig()
+    assert p._fitness(i) == penalized(i.base, i.expr.size, lambda_at(1.0, cfg), cfg)

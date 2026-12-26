@@ -1,0 +1,39 @@
+law                    recognized  ceiling  round 1  equal  favored
+exp_two_rates                True        7        0      1        2  keep
+exp_line                     True        8        1      6        8  keep
+exp_bell                     True        7        0      2        4  keep
+exp_growth_line              True        7        0      5        6  keep
+exp_times_x                  True        8        6      8        8  drop
+exp_square                   True        8        0      2        6  keep
+exp_saturating               True        8        0      0        2  keep
+pow_root_line                True        3        0      6        8  drop
+pow_inverse_line             True        8        0      5        7  keep
+pow_hill                     True        0        3      5        8  drop
+pow_decay                    True        8        2      6        7  keep
+pow_two                      True        7        1      4        8  keep
+pow_offset                   True        7        1      8        7  drop
+log_square                   True        4        1      2        6  keep
+log_line                     True        8        5      7        8  drop
+log_squared_line             True        8        0      2        2  keep
+log_ratio                    True        8        0      4        7  keep
+log_of_square                True        8        0      0        1  drop
+log_times_line               True        8        2      8        8  drop
+poly_cubic                   True        8        0      5        8  keep
+poly_factored_offset         True        8        0      8        8  drop
+poly_quartic                 True        8        0      5        8  keep
+poly_three_roots             True        8        0      5        6  keep
+poly_two_factors             True        7        0      8        8  drop
+poly_cubic_line              True        8        1      7        8  drop
+logistic_line                True        0        1      4        3  drop
+logistic_square              True        0        0      0        0  drop
+logistic_times_x             True        4        1      6        8  keep
+logistic_falling             True        0        0      3        4  drop
+logistic_offset              True        0        0      0        0  drop
+logistic_peak                True        6        0      2        3  keep
+
+exponential: 6 kept: exp_two_rates, exp_line, exp_bell, exp_growth_line, exp_square, exp_saturating
+power: 3 kept: pow_inverse_line, pow_decay, pow_two
+logarithmic: 3 kept: log_square, log_squared_line, log_ratio
+polynomial: 3 kept: poly_cubic, poly_quartic, poly_three_roots
+logistic: 2 kept: logistic_times_x, logistic_peak
+STOP: power has too few usable laws: ['pow_inverse_line', 'pow_decay', 'pow_two']

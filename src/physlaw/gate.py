@@ -12,7 +12,7 @@ import numpy as np
 from physlaw.constraints import Constraints
 from physlaw.expr import ARITY, to_text
 from physlaw.fitness import Counter
-from physlaw.population import Population
+from physlaw.population import Individual, Population
 from physlaw.recovery import Undecided, is_recovered
 from physlaw.tasks import DEV_LAWS, LAWS, Data, make_data
 
@@ -40,7 +40,6 @@ def search_and_judge(
     operators: tuple[str, ...] = tuple(ARITY),
     constraints: Constraints | None = None,
 ) -> RunResult:
-    target = LAWS[law]
     population = Population(
         data,
         Counter(budget),
@@ -49,16 +48,28 @@ def search_and_judge(
         constraints=constraints,
     )
     population.run()
-    if population.best is None:
+    return judge(law, seed, population.best, population.history, data)
+
+
+def judge(
+    law: str,
+    seed: int,
+    best: Individual | None,
+    history: list[tuple[int, Individual]],
+    data: Data,
+) -> RunResult:
+    """Recovered means the final formula is the law. The time is when the law first led."""
+    if best is None:
         return RunResult(law, seed, False, None, "")
-    text = to_text(population.best.expr)
+    target = LAWS[law]
+    text = to_text(best.expr)
     try:
-        if not is_recovered(population.best.expr, target, data.test):
+        if not is_recovered(best.expr, target, data.test):
             return RunResult(law, seed, False, None, text)
     except Undecided as err:
         print(f"{law} seed {seed}: recovery undecided ({err})", file=sys.stderr)
         return RunResult(law, seed, False, None, text, undecided=True)
-    for spent, i in population.history:
+    for spent, i in history:
         try:
             if is_recovered(i.expr, target, data.test):
                 break

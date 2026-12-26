@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -59,13 +60,13 @@ def random_tree(rng: np.random.Generator, operators: tuple[str, ...], max_depth:
     return grow(0)
 
 
-def _subtrees(e: Node) -> Iterator[Node]:
+def subtrees(e: Node) -> Iterator[Node]:
     yield e
     for c in e.children:
-        yield from _subtrees(c)
+        yield from subtrees(c)
 
 
-def _replace(e: Node, index: int, new: Node) -> Node:
+def replace(e: Node, index: int, new: Node) -> Node:
     """Replace the subtree at a pre-order index."""
     if index == 0:
         return new
@@ -73,19 +74,19 @@ def _replace(e: Node, index: int, new: Node) -> Node:
     children = list(e.children)
     for i, c in enumerate(children):
         if index < c.size:
-            children[i] = _replace(c, index, new)
+            children[i] = replace(c, index, new)
             break
         index -= c.size
     return Node(e.op, tuple(children), e.value)
 
 
 def crossover(a: Node, b: Node, rng: np.random.Generator) -> Node:
-    donor = list(_subtrees(b))[rng.integers(b.size)]
-    return _replace(a, int(rng.integers(a.size)), donor)
+    donor = list(subtrees(b))[rng.integers(b.size)]
+    return replace(a, int(rng.integers(a.size)), donor)
 
 
 def mutate(e: Node, rng: np.random.Generator, operators: tuple[str, ...]) -> Node:
-    nodes = list(_subtrees(e))
+    nodes = list(subtrees(e))
 
     def pick(indices: list[int]) -> int:
         return indices[rng.integers(len(indices))]
@@ -101,23 +102,26 @@ def mutate(e: Node, rng: np.random.Generator, operators: tuple[str, ...]) -> Nod
         if usable:
             i = pick(usable)
             op = swaps[i][rng.integers(len(swaps[i]))]
-            return _replace(e, i, Node(op, nodes[i].children))
+            return replace(e, i, Node(op, nodes[i].children))
     elif kind == 2:
         constants = [i for i, n in enumerate(nodes) if n.op == "const"]
         if constants:
             i = pick(constants)
-            return _replace(e, i, const(nodes[i].value * rng.lognormal()))
+            return replace(e, i, const(nodes[i].value * rng.lognormal()))
     elif kind == 3:
         inner = [i for i, n in enumerate(nodes) if n.children]
         if inner:
             i = pick(inner)
-            return _replace(e, i, nodes[i].children[rng.integers(len(nodes[i].children))])
+            return replace(e, i, nodes[i].children[rng.integers(len(nodes[i].children))])
     new = random_tree(rng, operators, MUTATION_DEPTH)
-    return _replace(e, int(rng.integers(e.size)), new)
+    return replace(e, int(rng.integers(e.size)), new)
 
 
 class Population:
-    """Evolves until the counter runs out. Skeletons are unique within the population."""
+    """Evolves until the counter runs out. Skeletons are unique within the population.
+
+    `run` uses the whole counter. `advance` works in grants, for populations sharing one.
+    """
 
     def __init__(
         self,
@@ -136,6 +140,11 @@ class Population:
         self.best: Individual | None = None
         self.history: list[tuple[int, Individual]] = []
         self.individuals: list[Individual] = []
+        self.progress: float | None = None  # replaces counter.fraction when set
+        self.spent = 0
+        self._granted = 0
+        self._filled = False
+        self._failures = 0
         self._index: dict[str, int] = {}
         self._data = data
         self._scale = y_scale(data.train)
@@ -143,27 +152,47 @@ class Population:
         self._operators = operators
         self._search = search
         self._fit = fit
-        self._seeds = seeds
+        self._seeds = list(seeds)
         has_rules = constraints is not None and (constraints.hard or constraints.soft)
         self._constraints = constraints if has_rules else None
 
     def run(self) -> None:
         try:
-            for s in self._seeds:
-                self._add(s)
-            self._fill()
             while True:
-                self._step()
+                self._next()
         except BudgetExhausted:
             pass
 
-    def _fill(self) -> None:
+    def advance(self, grant: int) -> None:
+        """Spend a grant in whole candidates. Overspending is paid back from the next one."""
+        self._granted += grant
+        while self.spent < self._granted:
+            self._next()
+
+    def _next(self) -> None:
+        """Handle one candidate: a seed, then a random tree while filling, then a child."""
+        with self._charged():
+            if self._seeds:
+                self._add(self._seeds.pop(0))
+            elif self._filling():
+                self._failures = 0 if self._add(self._new_tree()) else self._failures + 1
+            else:
+                self._step()
+
+    @contextmanager
+    def _charged(self) -> Iterator[None]:
+        before = self.counter.spent
+        try:
+            yield
+        finally:
+            self.spent += self.counter.spent - before
+
+    def _filling(self) -> bool:
         """Stop short when new trees stop helping, so a small operator set still evolves."""
-        failures = 0
-        while len(self.individuals) < self._search.population_size:
-            if self.individuals and failures >= self._search.duplicate_tries:
-                return
-            failures = 0 if self._add(self._new_tree()) else failures + 1
+        stuck = self.individuals and self._failures >= self._search.duplicate_tries
+        if stuck or len(self.individuals) >= self._search.population_size:
+            self._filled = True
+        return not self._filled
 
     def _step(self) -> None:
         child = self._breed()
@@ -173,9 +202,12 @@ class Population:
         twin = self._index.get(skeleton(child))
         slot = self._tournament(worst=True) if twin is None else twin
         if self._fitness(scored) > self._fitness(self.individuals[slot]):
-            del self._index[skeleton(self.individuals[slot].expr)]
-            self.individuals[slot] = scored
-            self._index[skeleton(child)] = slot
+            self._replace_at(slot, scored)
+
+    def _replace_at(self, slot: int, scored: Individual) -> None:
+        del self._index[skeleton(self.individuals[slot].expr)]
+        self.individuals[slot] = scored
+        self._index[skeleton(scored.expr)] = slot
 
     def _add(self, e: Node) -> bool:
         scored = self._score(e)
@@ -210,9 +242,12 @@ class Population:
 
     def _sized_tree(self) -> Node:
         while True:
-            e = random_tree(self._rng, self._operators)
+            e = self._new_candidate()
             if e.size <= self._fit.max_size:
                 return e
+
+    def _new_candidate(self) -> Node:
+        return random_tree(self._rng, self._operators)
 
     def _tournament(self, worst: bool = False) -> int:
         entrants = self._rng.integers(len(self.individuals), size=self._search.tournament)
@@ -220,7 +255,8 @@ class Population:
         return int(choose(entrants, key=lambda i: self._fitness(self.individuals[i])))
 
     def _fitness(self, i: Individual) -> float:
-        lam = lambda_at(self.counter.fraction, self._fit)
+        t = self.counter.fraction if self.progress is None else self.progress
+        lam = lambda_at(t, self._fit)
         return penalized(i.base, i.expr.size, lam, self._fit)
 
     def _score(self, e: Node) -> Individual | None:

@@ -1,0 +1,116 @@
+# PhysLaw-SR
+
+Finding readable physical laws in numerical data with genetic programming.
+
+Given points `(x, y)`, the search looks for a formula such as `4 / (1 + 20·exp(-1.5x))`, not a black-box model. Five searches evolve in parallel, each built around one hypothesis: exponential, power law, logarithmic, polynomial or logistic. They share one fixed budget of evaluations.
+
+**Research question:** can an LLM split that budget between the hypotheses better than a simple formula can? The LLM would only give advice about budget. It never writes equations, and fitness is the only judge of a formula.
+
+**Status:** personal experiment, in progress.
+
+- **Shown:** on ten laws balanced across the hypotheses, giving more budget to the right hypothesis nearly doubles the number of laws found.
+- **Open:** whether any method can find the right hypothesis early enough to use that. The final test of the simple formulas is ready but has not run.
+- **Not tested:** the LLM. The code for it exists, but no LLM has allocated any budget yet.
+
+## Latest result: allocation matters
+
+Ten development laws, two per hypothesis, clean data and 1% noise, 100,000 evaluations per run, 320 runs per row:
+
+| How the budget is split | Laws recovered |
+|---|---|
+| Right hypothesis favored from the start | **196 of 320 (61%)** |
+| Power law always favored, the best fixed choice | 109 of 320 (34%) |
+| Equal split, original operators | 99 of 320 (31%) |
+
+Favoring the right hypothesis beats the equal split by **30 points** (95% interval 25 to 36) and the best fixed choice by **27 points** (22 to 33).
+
+Three limits on what this means:
+
+- In this test the right hypothesis is **given** to the search. It is an upper limit, not a working method.
+- The laws were chosen to be hard for an equal split but solvable with the right hypothesis.
+- Each search in the favored rows prefers its own operators. Part of the gain over the equal split may come from that.
+
+**Finding the right hypothesis is the hard part.** Two methods were tuned on the same ten laws, 80 runs per setting:
+
+| Method | Best setting recovers | Budget that reached the right hypothesis |
+|---|---|---|
+| Follow the validation scores | 37 of 80 | 29% |
+| Scores plus a fixed rule that reads the error patterns | 35 of 80 | 27% |
+
+An equal split gives 20%, and the favored split above gives 84%. These numbers come from tuning, so they are a little optimistic. No equal split ran on the same seeds, so they do not show whether either method beats one. The final test is there to answer that.
+
+## All tests
+
+Each test has its pass rule and seeds fixed before it runs. Failed tests stay on record.
+
+| Test | Runs | Result |
+|---|---|---|
+| One population recovers five simple laws | 15 | **Pass:** 14 of 15 |
+| Data fingerprint and domain constraints speed up the search | 320 | **Fail:** 0.66× evaluations, 97.5% interval 0.40 to 1.15 |
+| The same parts on six harder laws | 336 | **Fail:** 1.10×, 0.91 to 1.34 |
+| Favoring the right hypothesis beats an equal split | 720 | **Fail:** +5 points, 95% interval −3 to +14 |
+| The same, when each hypothesis prefers its own operators | 1,200 | **Pass:** +12.5 points, +6 to +19 |
+| The same, on ten laws balanced across the hypotheses | 1,920 | **Pass:** +30 points, +25 to +36 |
+| Final test: do scores, or scores plus the rule, beat an equal split? | 6,160 planned | Ready, not run |
+| Does an LLM name the right hypothesis more often than chance? | – | Not run |
+
+What the tests taught so far:
+
+- **Simple laws cannot test evolution.** On clean data, random formulas plus constant fitting solve four of the five before evolution starts.
+- **Hypotheses must really differ.** With the same operators everywhere, other searches often find a law before the "right" one does, and there is little left to allocate.
+- **Early scores are a weak guide.** After the first round, the best score belongs to the right hypothesis in about 28% of runs. Chance is 20%.
+
+The LLM test was planned with a paid service and cancelled because this project spends no money. A free pilot with a small local model was built, but on this computer it was only fast enough with the model's thinking turned off, so it was skipped. Neither is a negative result.
+
+## How it works
+
+1. **Search.** Formulas are expression trees that evolve by crossover and mutation. Constants are fitted with nonlinear least squares.
+2. **Fitness.** Accuracy and generalization, minus a penalty for size. Fitting, selection and reporting use separate parts of the data.
+3. **Allocation.** The first round splits the budget equally. After that, each hypothesis gets the share `w = ε/k + (1 − ε)·softmax(s/τ + β·a)`, where `k` is the number of hypotheses, `s` is its score and `a` is advice between −1 and 1. The `ε` part guarantees that no hypothesis is ever dropped.
+4. **Advice.** It comes from a fixed rule, or later from an LLM. Both see the shape of the data and of the remaining errors, but never the scores or the formulas.
+5. **Recovery check.** A run counts only if SymPy simplifies the result to the true law, with constants within 1%.
+
+Every prediction counts as one evaluation, including those used to fit constants, so methods are compared at equal cost.
+
+## Limits
+
+- One input variable, and synthetic data from known formulas. No real measurements yet.
+- No comparison with other tools such as PySR yet.
+
+## Run it
+
+Needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). The recovery check uses Unix signals, so it runs on Linux and macOS, not Windows.
+
+```bash
+uv sync
+uv run pytest
+uv run python -m physlaw.gate --seeds 0 --budget 100000
+```
+
+The last command takes about a minute or less and prints the formulas it finds. At this small budget it usually misses the logistic law and ends with `FAIL`. The recorded test used 500,000 evaluations.
+
+To compare the ways of splitting the budget on development laws:
+
+```bash
+uv run python -m physlaw.phase4 final --seeds 1 2 --budget 5000 --jobs 4 --log try.jsonl
+```
+
+**Please do not add `--final`.** It runs the ten test laws, which are kept unseen for one single run.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/physlaw/population.py`, `fitness.py`, `fitting.py` | The search itself |
+| `src/physlaw/families.py`, `portfolio.py`, `allocator.py` | The hypotheses and the shared budget |
+| `src/physlaw/advice.py`, `llm.py`, `local.py` | Advice: the fixed rule, and clients for an LLM |
+| `src/physlaw/recovery.py` | The check for the true law |
+| `src/physlaw/phase4.py` | The current experiment |
+| `results/` | Output of the tests from phase 2 on, including failed ones |
+
+## Read more
+
+- [Study guide](docs/study-guide.md): the concepts and a map of the code. Start here
+- [Design](docs/physlaw-sr-design.md): the architecture and the rules for each phase
+- [Final test](docs/phase-4-final-test.md): what will run next, with its rules fixed in advance
+- Results in detail: [phase 2](docs/phase-2-plan.md#gate-result-fail), [harder laws](docs/phase-2-hard-laws-test.md#result-fail), [phase 3](docs/phase-3-plan.md#gate-result-fail), [own operators](docs/phase-3-own-operators-test.md#result-pass), [balanced laws](docs/phase-4-plan.md#gate-a-result-pass), [tuning](docs/phase-4-plan.md#tuning-result), [local model trial](docs/phase-4-local-pilot.md#trial-result)
