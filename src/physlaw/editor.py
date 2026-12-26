@@ -14,7 +14,7 @@ from physlaw.advice import Evidence
 from physlaw.expr import ARITY, Node, X, const, node, skeleton
 from physlaw.families import FAMILIES
 from physlaw.fitness import FitnessConfig
-from physlaw.llm import FIELDS, Advisor, evidence_values
+from physlaw.llm import FIELDS, Advisor, by_family, evidence_values
 from physlaw.local import LocalConfig
 from physlaw.population import MAX_INSERTED, replace, subtrees
 
@@ -211,7 +211,10 @@ class EditConfig(LocalConfig):
 class EditAdvisor(Advisor):
     """Callable as Portfolio's `edit`. The record holds the edits in the field `advice`."""
 
-    def _check(self, opinions: list[dict]) -> tuple[str | None, list | None]:
+    def _check(self, answer: object) -> tuple[str | None, list | None]:
+        opinions = by_family(answer)
+        if opinions is None:
+            return "wrong families", None
         edits = []
         for o in opinions:
             kind, number, choice = (o.get(name) for name in ("kind", "node", "choice"))

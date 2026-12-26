@@ -14,6 +14,7 @@ import numpy as np
 
 from physlaw.advice import rule_advice
 from physlaw.allocator import weights, z_scores
+from physlaw.editor import Editor
 from physlaw.expr import Node, evaluate
 from physlaw.families import FAMILIES
 from physlaw.fitness import nmse, y_scale
@@ -121,6 +122,31 @@ def _advisor(arm: str, seed: int, advise: Advise | None) -> Advise | None:
     return lambda evidence: np.asarray(advise(evidence))[order]
 
 
+def data_for(law: str, seed: int, noise: float, final: bool) -> Data:
+    if law in BALANCED_TEST and not final:
+        raise ValueError(f"{law} is a test law: it needs --final")
+    return make_data(LAWS[law], np.random.default_rng([seed, 0]), noise)
+
+
+def make_portfolio(
+    arm: str, data: Data, seed: int, budget: int, settings: Settings | None,
+    advise: Advise | None = None, edit: Editor | None = None,
+) -> Portfolio:
+    if arm not in ARMS:
+        raise ValueError(f"unknown arm {arm!r}")
+    if arm not in EQUAL_ARMS and settings is None:
+        raise ValueError(f"{arm} needs settings")
+    return Portfolio(
+        data,
+        budget,
+        seed,
+        _allocation(arm, settings),
+        own_operators=arm != "uniform",
+        advise=_advisor(arm, seed, advise),
+        edit=edit,
+    )
+
+
 def run_arm(
     arm: str,
     law: str,
@@ -132,21 +158,8 @@ def run_arm(
     final: bool = False,
 ) -> Row:
     """One run, as a row that is valid JSON."""
-    if arm not in ARMS:
-        raise ValueError(f"unknown arm {arm!r}")
-    if law in BALANCED_TEST and not final:
-        raise ValueError(f"{law} is a test law: it needs --final")
-    if arm not in EQUAL_ARMS and settings is None:
-        raise ValueError(f"{arm} needs settings")
-    data = make_data(LAWS[law], np.random.default_rng([seed, 0]), noise)
-    portfolio = Portfolio(
-        data,
-        budget,
-        seed,
-        _allocation(arm, settings),
-        own_operators=arm != "uniform",
-        advise=_advisor(arm, seed, advise),
-    )
+    data = data_for(law, seed, noise, final)
+    portfolio = make_portfolio(arm, data, seed, budget, settings, advise)
     portfolio.run()
     best = portfolio.best.expr if portfolio.best else None
     return {
@@ -155,12 +168,12 @@ def run_arm(
         "noise": noise,
         "budget": budget,
         **asdict(judge(law, seed, portfolio.best, portfolio.history, data)),
-        **_errors(best, data),
+        **errors(best, data),
         "rounds": [asdict(r) for r in portfolio.log],
     }
 
 
-def _errors(best: Node | None, data: Data) -> Row:
+def errors(best: Node | None, data: Data) -> Row:
     """The first part of the test split lies inside the range of x, the rest beyond it."""
 
     def error(part: slice) -> float | None:
@@ -234,18 +247,22 @@ def _report_tuning(rows: list[Row], settings: list[Settings]) -> None:
     print(f"chosen: {choose(wins)}")
 
 
-def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool) -> None:
-    print("final test" if final else "rehearsal on development laws: decides nothing")
+def print_recovered(rows: list[Row], arms: list[str], laws: list[str]) -> None:
     for noise in NOISE_LEVELS:
         print(f"\nnoise {noise:g}: recovered runs")
         print(f"{'law':<22}", *(f"{a:>12}" for a in arms))
-        for law in [*laws, REPORTED] if final else laws:
+        for law in laws:
             counts = (
                 sum(r["recovered"] for r in rows
                     if (r["arm"], r["law"], r["noise"]) == (a, law, noise))
                 for a in arms
             )
             print(f"{law:<22}", *(f"{c:>12}" for c in counts))
+
+
+def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool) -> None:
+    print("final test" if final else "rehearsal on development laws: decides nothing")
+    print_recovered(rows, arms, [*laws, REPORTED] if final else laws)
     families = {law: (BALANCED_DEV | BALANCED_TEST)[law] for law in laws}
     pooled = [r for r in rows if r["law"] in families]
     print("\nby family, both noise levels: recovered runs")
@@ -262,10 +279,10 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
     for arm in arms:
         mine = [r for r in pooled if r["arm"] == arm]
         reached = [r["evals_to_recovery"] for r in mine if r["recovered"]]
-        print(f"{arm:<12}{own_share(rows, arm, families):>12.1%}{_median(reached):>13}"
-              f"{_median([r['test_error'] for r in mine], 3):>12}"
-              f"{_median([r['extrapolation_error'] for r in mine], 3):>12}"
-              f"{_median([r['size'] for r in mine]):>6}")
+        print(f"{arm:<12}{own_share(rows, arm, families):>12.1%}{median(reached):>13}"
+              f"{median([r['test_error'] for r in mine], 3):>12}"
+              f"{median([r['extrapolation_error'] for r in mine], 3):>12}"
+              f"{median([r['size'] for r in mine]):>6}")
     print("evaluations: recovered runs only")
 
     def both(pair: tuple[str, str]) -> bool:
@@ -280,27 +297,27 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
                 print(f"  {label}: none")
                 continue
             for pair in filter(both, DECIDING):
-                print(f"  {label}: {_compared(pair, _interval(rows, pair, group))}")
+                print(f"  {label}: {compared(pair, interval_of(rows, pair, group))}")
 
     print("\nfor information")
     for pair in filter(both, FOR_INFORMATION):
-        print(f"  {_compared(pair, _interval(rows, pair, laws))}")
+        print(f"  {compared(pair, interval_of(rows, pair, laws))}")
 
-    print(f"\nruns {len(rows)}: {_troubles(pooled)}")
+    print(f"\nruns {len(rows)}: {troubles(pooled)}")
     if len(pooled) < len(rows):
-        print(f"{REPORTED}: {_troubles([r for r in rows if r['law'] == REPORTED])}")
+        print(f"{REPORTED}: {troubles([r for r in rows if r['law'] == REPORTED])}")
     print("\nDECIDES")
     for pair in filter(both, DECIDING):
-        _decide(pooled, pair, laws)
+        decide(pooled, pair, laws)
     if all(map(both, MAIN_CLAIM)):
-        won = [_decide(pooled, pair, laws).startswith("win") for pair in MAIN_CLAIM]
+        won = [decide(pooled, pair, laws).startswith("win") for pair in MAIN_CLAIM]
         print(f"main claim: {'holds on these laws' if all(won) else 'not shown'}")
 
 
-def _decide(rows: list[Row], pair: tuple[str, str], laws: list[str]) -> str:
+def decide(rows: list[Row], pair: tuple[str, str], laws: list[str]) -> str:
     """Prints and returns the verdict. Undecided runs must not be able to change it."""
     cases = _cases(rows, pair)
-    intervals = [_interval(c, pair, laws) for c in cases]
+    intervals = [interval_of(c, pair, laws) for c in cases]
     wide = [
         general_interval(differences(c, *pair, laws), np.random.default_rng(0)) for c in cases
     ]
@@ -308,7 +325,7 @@ def _decide(rows: list[Row], pair: tuple[str, str], laws: list[str]) -> str:
     settled = verdicts.pop() if len(verdicts) == 1 else "inconclusive"
     general = all(map(above_zero, intervals + wide))
     claim = "holds for other laws of this kind" if general else "no claim beyond these laws"
-    print(f"{_compared(pair, intervals[0])}: {settled}")
+    print(f"{compared(pair, intervals[0])}: {settled}")
     print(f"  with laws resampled too {wide[0][1]:+.3f} to {wide[0][2]:+.3f}: {claim}")
     if len(cases) > 1:
         count = sum(r["undecided"] for r in rows if r["arm"] in pair)
@@ -317,7 +334,7 @@ def _decide(rows: list[Row], pair: tuple[str, str], laws: list[str]) -> str:
     return settled
 
 
-def _troubles(rows: list[Row]) -> str:
+def troubles(rows: list[Row]) -> str:
     failed = sum(bool(r.get("failed")) for r in rows)
     return f"undecided {sum(r['undecided'] for r in rows) - failed}, failed {failed}"
 
@@ -337,17 +354,17 @@ def _cases(rows: list[Row], pair: tuple[str, str]) -> list[list[Row]]:
     return [rows, filled(False), filled(True)]
 
 
-def _interval(rows: list[Row], pair: tuple[str, str], laws: Iterable[str]) -> Interval:
+def interval_of(rows: list[Row], pair: tuple[str, str], laws: Iterable[str]) -> Interval:
     return paired_interval(differences(rows, *pair, laws), np.random.default_rng(0), level=0.95)
 
 
-def _compared(pair: tuple[str, str], interval: Interval) -> str:
+def compared(pair: tuple[str, str], interval: Interval) -> str:
     mean, low, high = interval
     return (f"recovery {pair[0]} - {pair[1]} = {mean:+.3f} "
             f"(95% interval {low:+.3f} to {high:+.3f})")
 
 
-def _median(values: list[float | None], digits: int = 6) -> str:
+def median(values: list[float | None], digits: int = 6) -> str:
     """A run without a value is worse than any other."""
     middle = np.median([np.inf if v is None else v for v in values]) if values else np.inf
     return f"{middle:.{digits}g}" if np.isfinite(middle) else "-"

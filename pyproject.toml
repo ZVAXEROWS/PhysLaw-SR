@@ -8,6 +8,7 @@ dependencies = ["numpy", "scipy", "sympy"]
 [dependency-groups]
 dev = ["pytest"]
 llm = ["anthropic>=2.25.0"]
+baselines = ["pysr>=2.7.3"]
 
 [build-system]
 requires = ["hatchling"]

@@ -440,7 +440,7 @@ def test_the_two_errors_use_their_own_part_of_the_test_data():
     y = data.test.y.copy()
     y[phase4.N_TEST_PART:] += 1e6  # only beyond the range of x
     shifted = replace(data, test=phase4.Split(data.test.x, y))
-    found = phase4._errors(phase4.LAWS["exp_line"].expr, shifted)
+    found = phase4.errors(phase4.LAWS["exp_line"].expr, shifted)
     assert found["test_error"] < 1e-9 and found["extrapolation_error"] > 1
 
 
