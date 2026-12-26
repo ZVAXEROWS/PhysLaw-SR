@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from concurrent.futures.process import BrokenProcessPool
@@ -441,3 +442,83 @@ def test_the_two_errors_use_their_own_part_of_the_test_data():
     shifted = replace(data, test=phase4.Split(data.test.x, y))
     found = phase4._errors(phase4.LAWS["exp_line"].expr, shifted)
     assert found["test_error"] < 1e-9 and found["extrapolation_error"] > 1
+
+
+@pytest.fixture
+def model(server, monkeypatch):
+    """Options that connect a command to the fake local server."""
+    monkeypatch.setattr("physlaw.local.MODEL_SHA256", hashlib.sha256(b"weights").hexdigest())
+    monkeypatch.setattr("physlaw.llm._pause", lambda s: None)
+    monkeypatch.setattr("physlaw.local._pause", lambda s: None)
+    return ["--server", server.url, "--model", server.model_path]
+
+
+SMALL = ["--seeds", "1", "--budget", "300", "--jobs", "4"]
+
+
+def test_llm_arms_are_tuned_with_the_local_model(server, model, tmp_path, capsys):
+    log = tmp_path / "t.jsonl"
+    assert main(["tune", "combined", "--tau", "0.25", *SMALL, *model,
+                 "--record", str(tmp_path / "r"), "--log", str(log)]) == 0
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    assert len(rows) == 6 * 10 * 2 and {r["settings"]["tau"] for r in rows} == {0.25}
+    assert rows[0]["rounds"][1]["advice"] == [-1, 1, -1, -1, -1]
+    assert "chosen:" in capsys.readouterr().out and server.sent
+
+
+def test_llm_arms_need_a_record_and_no_other_arm_talks_to_a_server(server, model, tmp_path):
+    with pytest.raises(SystemExit):
+        main(["tune", "llm_only", *SMALL, *model, "--log", str(tmp_path / "a")])
+    main(["tune", "softmax", *SMALL, *model, "--log", str(tmp_path / "b")])
+    assert not server.sent
+
+
+def test_final_runs_all_seven_arms_and_checks_the_main_claim(server, model, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(phase4, "TUNED", phase4.TUNED | {
+        "llm_only": Settings(0.2, beta=2.0), "combined": Settings(0.2, 0.25, 6.0)})
+    log = tmp_path / "f.jsonl"
+    options = ["--arms", *ARMS, *SMALL]
+    assert main(["final", *options, *model, "--record", str(tmp_path / "r"), "--log", str(log)]) == 0
+    out = capsys.readouterr().out
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    assert {r["arm"] for r in rows} == set(ARMS) and not any(r["failed"] for r in rows)
+    by = {(r["arm"], r["law"], r["noise"]): r for r in rows}
+    assert by["shuffled", "exp_line", 0.0]["settings"] == by["combined", "exp_line", 0.0]["settings"]
+    decided = out.split("DECIDES")[1]
+    for other in ("softmax", "shuffled", "rule"):
+        assert f"combined - {other} " in decided
+    assert "main claim: not shown" in decided
+    assert main(["report", *options, "--log", str(log)]) == 0 and capsys.readouterr().out == out
+
+
+def test_the_main_claim_needs_all_three_wins(capsys):
+    def rows(losers):
+        return [row(a, law, s, n, a == "combined" or a in losers)
+                for a in ARMS for law in BALANCED_DEV for s in (1, 2) for n in (0.0, 0.01)]
+
+    report(rows([]), ARMS)
+    assert "main claim: holds on these laws" in capsys.readouterr().out
+    for other in ("softmax", "shuffled", "rule"):
+        report(rows([other]), ARMS)
+        assert "main claim: not shown" in capsys.readouterr().out
+
+
+def test_a_server_outage_stops_the_command_and_is_never_a_failed_run(server, model, tmp_path, capsys):
+    server.replies = [server.answer()] * 5 + ["hang up"]
+    log = tmp_path / "t.jsonl"
+    options = ["tune", "llm_only", *SMALL, *model, "--record", str(tmp_path / "r")]
+    assert main([*options, "--log", str(log)]) == 2
+    assert "again" in capsys.readouterr().err
+    assert not any(json.loads(line)["failed"] for line in log.read_text().splitlines())
+    server.replies, before = [server.answer()], len(server.sent)
+    assert main([*options, "--log", str(tmp_path / "second")]) == 0
+    kept = sum('"kind": "answer"' in x for x in (tmp_path / "r").read_text().splitlines())
+    assert len(server.sent) - before == kept - 5
+
+
+def test_the_approved_test_has_no_llm_arm_by_default(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(phase4, "_run_all", lambda jobs, *a, **k: seen.extend(jobs) or [])
+    monkeypatch.setattr(phase4, "_report_final", lambda *a: None)
+    main(["final", "--seeds", "1", "--log", str(tmp_path / "a")])
+    assert {j[0] for j in seen} == set(phase4.READY_ARMS) and {j[6] for j in seen} == {None}

@@ -4,6 +4,7 @@ Nothing leaves this computer: any other address is refused, and proxies and redi
 followed. LocalConfig and LocalClient take the place of the paid ones in physlaw.llm.Advisor.
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -15,7 +16,11 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from physlaw.advice import Evidence
-from physlaw.llm import SCHEMA, SYSTEM, question
+from physlaw.llm import SCHEMA, SYSTEM, Advisor, question
+
+MODEL = "models/Qwen3.5-4B-Q4_K_M.gguf"
+MODEL_SHA256 = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
+TIMEOUT = 1800  # seconds for one answer, with the wait for those before it
 
 # The server does not show the schema to the model, so the format is explained here as well.
 FORMAT = """\
@@ -139,6 +144,29 @@ def check_server(url: str, model: Path, sha256: str) -> str:
     if not same:
         raise WrongServer(f"the server runs another model: {props.get('model_path')}")
     return str(props.get("build_info"))
+
+
+def add_options(parser: argparse.ArgumentParser) -> None:
+    """The options that `connect` needs. The defaults are the setting chosen by the trial."""
+    parser.add_argument("--server", default="http://127.0.0.1:8080", help="on this computer only")
+    parser.add_argument("--model", default=MODEL, help="the file that the server runs")
+    parser.add_argument("--thinking", type=int, default=0, help="most thinking tokens, 0: none")
+    parser.add_argument("--record", help="every answer of the model; an existing one is resumed")
+
+
+def connect(
+    args: argparse.Namespace, config: type[LocalConfig] = LocalConfig,
+    advisor: type[Advisor] = Advisor,
+) -> Advisor:
+    """An advisor that asks the planned model on this computer. ValueError for bad options."""
+    if not args.record:
+        raise ValueError("the model needs --record")
+    if not 0 <= args.thinking < config.max_tokens:
+        raise ValueError(f"--thinking must be from 0 to {config.max_tokens - 1}")
+    client = LocalClient(args.server, TIMEOUT)
+    build = check_server(args.server, Path(args.model), MODEL_SHA256)
+    settings = config(MODEL_SHA256, build, args.thinking)
+    return advisor(settings, Path(args.record), 1.0, client)  # the cap is unused: it is free
 
 
 def _address(url: str) -> tuple[str, int]:

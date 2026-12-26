@@ -19,6 +19,7 @@ from physlaw.families import FAMILIES
 from physlaw.fitness import nmse, y_scale
 from physlaw.gate import judge
 from physlaw.llm import accuracy
+from physlaw.local import ServerError, WrongServer, add_options, connect
 from physlaw.phase2 import Interval, general_interval, paired_interval
 from physlaw.phase3 import NOISE_LEVELS, above_zero
 from physlaw.portfolio import Advise, Allocate, Portfolio
@@ -35,10 +36,12 @@ from physlaw.tasks import (
 ARMS = ("uniform", "uniform_own", "softmax", "llm_only", "combined", "shuffled", "rule")
 EQUAL_ARMS = ("uniform", "uniform_own")
 LLM_ARMS = ("llm_only", "combined", "shuffled")
-READY_ARMS = tuple(a for a in ARMS if a not in LLM_ARMS)  # the LLM client is stage C
+READY_ARMS = tuple(a for a in ARMS if a not in LLM_ARMS)  # the approved final test
 DELTA = 0.05
-# The final test has no LLM arms. Only the first two get a verdict (docs/phase-4-final-test.md).
+# Only these get a verdict (docs/phase-4-final-test.md).
 DECIDING = (("softmax", "uniform_own"), ("rule", "softmax"))
+# With LLM arms: the main claim of the design needs a win in all three.
+MAIN_CLAIM = (("combined", "softmax"), ("combined", "shuffled"), ("combined", "rule"))
 FOR_INFORMATION = (
     ("rule", "uniform_own"),
     ("softmax", "uniform"),
@@ -195,6 +198,8 @@ def _run_safely(
     """An error in one run must not end hours of others: it gives a row without a result."""
     try:
         return run_arm(arm, law, seed, noise, budget, settings, *rest) | {"failed": None}
+    except ServerError:
+        raise  # an outage of the model is not a result
     except Exception as err:
         print(f"{arm} {law} seed {seed} noise {noise:g}: {type(err).__name__}: {err}",
               file=sys.stderr)
@@ -286,21 +291,30 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
         print(f"{REPORTED}: {_troubles([r for r in rows if r['law'] == REPORTED])}")
     print("\nDECIDES")
     for pair in filter(both, DECIDING):
-        cases = _cases(pooled, pair)
-        intervals = [_interval(c, pair, laws) for c in cases]
-        wide = [
-            general_interval(differences(c, *pair, laws), np.random.default_rng(0)) for c in cases
-        ]
-        verdicts = {verdict(i) for i in intervals}
-        final_verdict = verdicts.pop() if len(verdicts) == 1 else "inconclusive"
-        general = all(map(above_zero, intervals + wide))
-        claim = "holds for other laws of this kind" if general else "no claim beyond these laws"
-        print(f"{_compared(pair, intervals[0])}: {final_verdict}")
-        print(f"  with laws resampled too {wide[0][1]:+.3f} to {wide[0][2]:+.3f}: {claim}")
-        if len(cases) > 1:
-            count = sum(r["undecided"] for r in pooled if r["arm"] in pair)
-            effect = "could change the verdict" if verdicts else "same verdict in every case"
-            print(f"  {count} undecided or failed runs: {effect}")
+        _decide(pooled, pair, laws)
+    if all(map(both, MAIN_CLAIM)):
+        won = [_decide(pooled, pair, laws).startswith("win") for pair in MAIN_CLAIM]
+        print(f"main claim: {'holds on these laws' if all(won) else 'not shown'}")
+
+
+def _decide(rows: list[Row], pair: tuple[str, str], laws: list[str]) -> str:
+    """Prints and returns the verdict. Undecided runs must not be able to change it."""
+    cases = _cases(rows, pair)
+    intervals = [_interval(c, pair, laws) for c in cases]
+    wide = [
+        general_interval(differences(c, *pair, laws), np.random.default_rng(0)) for c in cases
+    ]
+    verdicts = {verdict(i) for i in intervals}
+    settled = verdicts.pop() if len(verdicts) == 1 else "inconclusive"
+    general = all(map(above_zero, intervals + wide))
+    claim = "holds for other laws of this kind" if general else "no claim beyond these laws"
+    print(f"{_compared(pair, intervals[0])}: {settled}")
+    print(f"  with laws resampled too {wide[0][1]:+.3f} to {wide[0][2]:+.3f}: {claim}")
+    if len(cases) > 1:
+        count = sum(r["undecided"] for r in rows if r["arm"] in pair)
+        effect = "could change the verdict" if verdicts else "same verdict in every case"
+        print(f"  {count} undecided or failed runs: {effect}")
+    return settled
 
 
 def _troubles(rows: list[Row]) -> str:
@@ -373,18 +387,24 @@ def _read_log(log: str, jobs: list[tuple]) -> list[Row] | None:
     return rows if found == wanted else None
 
 
+def settings_of(arm: str) -> Settings | None:
+    return TUNED.get("combined" if arm == "shuffled" else arm)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m physlaw.phase4", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     tune = commands.add_parser("tune", help="try six settings of one arm, development laws only")
-    tune.add_argument("arm", choices=("softmax", "rule"))
+    tune.add_argument("arm", choices=("softmax", "rule", "llm_only", "combined"))
     tune.add_argument("--tau", type=float, help="the tau chosen for softmax")
     test = commands.add_parser("final", help="compare arms; development laws unless --final")
-    test.add_argument("--arms", nargs="+", choices=READY_ARMS, default=list(READY_ARMS))
     test.add_argument("--final", action="store_true", help="use the test laws, which is done once")
     again = commands.add_parser("report", help="print the report of `final` again from its log")
-    again.add_argument("--arms", nargs="+", choices=READY_ARMS, default=list(READY_ARMS))
     again.add_argument("--final", action="store_true", help="the log is about the test laws")
+    for p in (test, again):
+        p.add_argument("--arms", nargs="+", choices=ARMS, default=list(READY_ARMS))
+    for p in (tune, test):
+        add_options(p)
     for p in (tune, test, again):
         p.add_argument("--seeds", type=int, nargs="+", required=True)
         p.add_argument("--budget", type=int, default=100_000, help="evaluations per run")
@@ -396,37 +416,55 @@ def main(argv: list[str] | None = None) -> int:
     if args.command != "report" and os.path.exists(args.log):
         parser.error(f"{args.log} already exists; choose another name")
     seeds = list(dict.fromkeys(args.seeds))
-
     if args.command == "tune":
-        if args.arm == "rule" and not (args.tau and args.tau > 0):
-            parser.error("rule needs --tau above 0")
-        settings = grid(args.arm, args.tau)
-        jobs = [
-            (args.arm, law, seed, noise, args.budget, s)
-            for s, law, seed, noise in product(settings, BALANCED_DEV, seeds, NOISE_LEVELS)
-        ]
-        _report_tuning(_run_all(jobs, args.jobs, args.log), settings)
-        return 0
-
-    arms = [a for a in ARMS if a in args.arms]
-    missing = [a for a in arms if a not in EQUAL_ARMS and a not in TUNED]
-    if missing:
-        parser.error(f"not tuned yet: {', '.join(missing)}")
-    laws = list(BALANCED_TEST if args.final else BALANCED_DEV)
-    jobs = [
-        (arm, law, seed, noise, args.budget, TUNED.get(arm), None, args.final)
-        for arm, law, seed, noise in product(
-            arms, [*laws, REPORTED] if args.final else laws, seeds, NOISE_LEVELS
-        )
-    ]
-    if args.command == "report":
-        rows = _read_log(args.log, jobs)
-        if rows is None:
-            print(f"{args.log} does not match these seeds, arms, laws, budget and settings",
-                  file=sys.stderr)
-            return 2
+        if args.arm in ("rule", "combined") and not (args.tau and args.tau > 0):
+            parser.error(f"{args.arm} needs --tau above 0")
+        arms = [args.arm]
     else:
-        rows = _run_all(jobs, args.jobs, args.log)
+        arms = [a for a in ARMS if a in args.arms]
+        missing = [a for a in arms if a not in EQUAL_ARMS and settings_of(a) is None]
+        if missing:
+            parser.error(f"not tuned yet: {', '.join(missing)}")
+
+    advise = None
+    if args.command != "report" and any(a in LLM_ARMS for a in arms):
+        try:
+            advise = connect(args)
+        except ValueError as err:
+            parser.error(str(err))
+        except WrongServer as err:
+            print(f"stopped: {err}", file=sys.stderr)
+            return 2
+    try:
+        if args.command == "tune":
+            settings = grid(args.arm, args.tau)
+            jobs = [
+                (args.arm, law, seed, noise, args.budget, s, advise)
+                for s, law, seed, noise in product(settings, BALANCED_DEV, seeds, NOISE_LEVELS)
+            ]
+            _report_tuning(_run_all(jobs, args.jobs, args.log), settings)
+            return 0
+
+        laws = list(BALANCED_TEST if args.final else BALANCED_DEV)
+        jobs = [
+            (arm, law, seed, noise, args.budget, settings_of(arm),
+             advise if arm in LLM_ARMS else None, args.final)
+            for arm, law, seed, noise in product(
+                arms, [*laws, REPORTED] if args.final else laws, seeds, NOISE_LEVELS
+            )
+        ]
+        if args.command == "report":
+            rows = _read_log(args.log, jobs)
+            if rows is None:
+                print(f"{args.log} does not match these seeds, arms, laws, budget and settings",
+                      file=sys.stderr)
+                return 2
+        else:
+            rows = _run_all(jobs, args.jobs, args.log)
+    except ServerError as err:
+        print(f"stopped: {err}\nEvery answer so far is kept in {args.record}. Run the command "
+              f"again with a new --log to go on.", file=sys.stderr)
+        return 2
     _report_final(rows, arms, laws, args.final)
     return 0
 
