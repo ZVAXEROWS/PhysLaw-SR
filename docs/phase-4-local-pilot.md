@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **skipped after the trial, by decision of the user. The pilot never ran.** The model was downloaded and checked, and the trial chose setting 3 (no thinking). This is not a FAIL: whether this model shows a signal is unknown. Phase 4 goes on with [the final test without an LLM](phase-4-final-test.md).
+Status: **FAIL. The model named the right hypothesis in 20.1% of the questions, and chance is 20%.** See the [result](#result-fail). The pilot was first skipped after the trial and ran later, with unchanged settings.
 
 **Goal:** Find out, for free, whether a small model on this computer names the correct hypothesis more often than chance.
 
@@ -106,6 +106,28 @@ This server version does let the model think first and still enforces the schema
 - `--trial N` asks the first N trial questions, so that thread counts can be timed on one question. It needs a new record file each time, because kept answers would hide the time.
 - The record also keeps the thinking text and the seconds of every answer.
 
+## Result: FAIL
+
+Ten development laws, seeds 6300 to 6307, clean data and 1% noise, 320 questions and 32 repeats. Every answer was valid on the first try.
+
+| Who names the hypothesis | Accuracy | Minus chance | 95% interval, laws and seeds resampled |
+|---|---|---|---|
+| **Model, which decides** | **20.1%** | **+0.1 points** | **−5.8 to +5.9** |
+| Fixed rule, same input | 22.9% | +2.9 | −3.9 to +9.7 |
+| Best validation score | 30.3% | +10.3 | −3.1 to +26.3 |
+
+The rule was that the whole interval must be above 0. For these ten laws only, with just the seeds resampled, the model gets −2.4 to +2.7: no signal there either. The rule and the scores do not pass this bar either.
+
+- **The model hardly agrees with itself.** Asked the same question twice, it named the same top hypothesis in 41% of 32 cases, and a value moved by 0.85 on average, on a scale from −1 to 1.
+- **It often did not choose.** In 217 of 320 answers two or more hypotheses shared the highest advice, and in 21 all five got the same value. Ties count as a share of a correct answer.
+- **More rounds did not help:** 23.2% after the first round, 17.0% later. The report shows this split without an interval, so it is only a description.
+
+Log: `results/phase-4-pilot.jsonl`. Every question and answer: `results/phase-4-pilot-answers.jsonl`. Report: `results/phase-4-pilot.txt`. The verdict was recalculated from the log with separate code, and the log matches the raw answers.
+
+**Two interruptions.** The run stopped after 36 answers (a timeout) and after 70 (out of memory). Both came from memory: `llama-server` keeps up to 8 GB of old prompts by default. The last part ran with `--load-mode none --cache-ram 0`, which changes how memory is used, not the model, prompt, seeds or limits. Nobody looked at the accuracy before the end, and no answered question was asked again.
+
+As decided before the run, no second model or prompt is tried after this result.
+
 ## What the result can and cannot say
 
 | Result | Meaning | Next step |
@@ -185,8 +207,8 @@ A FAIL says little about larger models. The pilot also misses weak signals often
 
 - [x] Run the trial, choose the setting by the table, record it here, commit.
 - [x] **Stop. Report the expected time to the user.** The user first skipped the pilot and later approved it, with the settings above unchanged. It runs after the final test, so its result cannot change that test.
-- [ ] Recalculate the verdict separately from the log, record it here pass or fail, commit, stop the server.
-- [ ] **Stop. Report to the user.**
+- [x] Recalculate the verdict separately from the log, record it here pass or fail, commit, stop the server.
+- [x] **Stop. Report to the user.**
 
 ## Left out on purpose
 

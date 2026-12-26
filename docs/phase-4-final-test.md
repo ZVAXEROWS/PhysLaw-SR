@@ -15,7 +15,7 @@ Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. I
 ## What this test can and cannot answer
 
 - **It can answer** the open budget question for simple formulas: is following the scores better than sharing equally?
-- **It cannot answer** the main question of the project, whether an LLM allocates better than a formula. That stays **untested**: the paid pilot was cancelled for cost and the local pilot was skipped. Neither is a negative result.
+- **It cannot answer** the main question of the project, whether an LLM allocates better than a formula. That stays **untested**: the paid pilot was cancelled for cost. A local pilot ran after this test and [failed](phase-4-local-pilot.md#result-fail), but it covers one small model only.
 - **It uses up the test laws.** A later test with an LLM would need new laws that nobody has seen results on.
 
 ## The four arms

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot is cancelled: this is a self-experiment and nothing will be paid. Stage D as planned needs paid calls, so it is cancelled too. A free pilot with a local model was built and then skipped. No LLM gave advice on any pilot question. The LLM arms can now run with the local model ([phase-5-plan.md](phase-5-plan.md), part 1), but they are not tuned and have not run. The final test without an LLM is planned in [phase-4-final-test.md](phase-4-final-test.md).**
+Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot is cancelled: this is a self-experiment and nothing will be paid. Stage D as planned needs paid calls, so it is cancelled too. A free pilot with a local model ran instead and [failed](phase-4-local-pilot.md#result-fail), so the LLM arms are not tuned and do not run. The [final test without an LLM](phase-4-final-test.md) is done.**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 
@@ -268,7 +268,7 @@ best now. Do not propose a formula.
 
 ### Built and reviewed, not run
 
-**Cancelled before any call, because of cost.** This is not a negative result: whether LLM advice helps was not tested. A free pilot with a model on this computer was built, tried on five throwaway questions and then skipped: [phase-4-local-pilot.md](phase-4-local-pilot.md).
+**Cancelled before any call, because of cost.** This is not a negative result: whether LLM advice helps was not tested. A free pilot with a model on this computer ran later and [failed](phase-4-local-pilot.md#result-fail). It covers that one small model only.
 
 `llm.py` is the client and `pilot.py` the command. It is tested only with fake clients, and with the official package on a transport that has no network. Nothing was sent to the model.
 

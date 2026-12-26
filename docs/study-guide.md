@@ -25,10 +25,10 @@ The project must answer one question: *does the LLM allocate budget better than 
 | 1 | One search population | Done |
 | 2 | Fingerprint, operator weights, constraints | Built, but it failed both of its tests, so its parts are off by default. See the [first](phase-2-plan.md#gate-result-fail) and [second](phase-2-hard-laws-test.md#result-fail) result |
 | 3 | Parallel populations, budget by formula | Built, but its gate failed. See the [phase 3 result](phase-3-plan.md#gate-result-fail). A [second test](phase-3-own-operators-test.md#result-pass), with own operators per family, passed |
-| 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The arms with an LLM are built too and can use a free local model, but they are not tuned and have not run. Paid calls are cancelled and the local pilot was skipped, so LLM advice stays untested. Next: [final test without an LLM](phase-4-final-test.md), ready but postponed |
+| 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The arms with an LLM are built too and can use a free local model, but they are not tuned and have not run. Paid calls are cancelled, and the [pilot](phase-4-local-pilot.md#result-fail) with a small local model failed: 20.1% right, chance is 20%. The [final test without an LLM](phase-4-final-test.md) is done |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | [Built](phase-5-plan.md), nothing measured. The editor is off by default |
 
-So **no LLM has allocated any budget yet**. A small local model answered five throwaway questions to measure its speed, and the [pilot](phase-4-local-pilot.md) was then skipped. Experiment A (section 5) is a side project next to these phases.
+So **no LLM has allocated any budget yet**. A small local model only answered the questions of the pilot, which never changed a budget. Experiment A (section 5) is a side project next to these phases.
 
 ## 2. Concepts to study
 
