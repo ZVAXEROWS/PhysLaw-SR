@@ -4,3 +4,5 @@ __pycache__/
 .claude/
 .superpowers/
 models/
+# made again from the log: python -m physlaw.network_experiment report --out results/network
+results/network/predictions/

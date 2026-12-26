@@ -1,0 +1,19 @@
+accuracy of the model
+  exponential  8.4%
+  power        19.2%
+  logarithmic  29.1%
+  polynomial   26.7%
+  logistic     17.1%
+  noise 0      22.8%
+  noise 0.01   17.4%
+  round 2      23.2%
+  round 5      17.0%
+correlation of advice and scores -0.28
+asked twice 32: same top family 41%, mean change 0.85
+bad answers after a retry 0
+
+rule: accuracy 22.9%, minus chance +0.029 (95% interval -0.039 to +0.097)
+best score: accuracy 30.3%, minus chance +0.103 (95% interval -0.031 to +0.263)
+model, for these ten laws only: accuracy 20.1%, minus chance +0.001 (95% interval -0.024 to +0.027)
+model, which decides: accuracy 20.1%, minus chance +0.001 (95% interval -0.058 to +0.059)
+FAIL

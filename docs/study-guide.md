@@ -25,10 +25,10 @@ The project must answer one question: *does the LLM allocate budget better than 
 | 1 | One search population | Done |
 | 2 | Fingerprint, operator weights, constraints | Built, but it failed both of its tests, so its parts are off by default. See the [first](phase-2-plan.md#gate-result-fail) and [second](phase-2-hard-laws-test.md#result-fail) result |
 | 3 | Parallel populations, budget by formula | Built, but its gate failed. See the [phase 3 result](phase-3-plan.md#gate-result-fail). A [second test](phase-3-own-operators-test.md#result-pass), with own operators per family, passed |
-| 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The arms with an LLM are built too and can use a free local model, but they are not tuned and have not run. Paid calls are cancelled and the local pilot was skipped, so LLM advice stays untested. Next: [final test without an LLM](phase-4-final-test.md), ready but postponed |
+| 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The arms with an LLM are built too and can use a free local model, but they are not tuned and have not run. Paid calls are cancelled, and the [pilot](phase-4-local-pilot.md#result-fail) with a small local model failed: 20.1% right, chance is 20%. The [final test without an LLM](phase-4-final-test.md) is done |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | [Built](phase-5-plan.md), nothing measured. The editor is off by default |
 
-So **no LLM has allocated any budget yet**. A small local model answered five throwaway questions to measure its speed, and the [pilot](phase-4-local-pilot.md) was then skipped. Experiment A (section 5) is a side project next to these phases.
+So **no LLM has allocated any budget yet**. A small local model only answered the questions of the pilot, which never changed a budget. Experiment A (section 5) is a side project next to these phases.
 
 ## 2. Concepts to study
 
@@ -343,3 +343,41 @@ You have already read PySR, LLM-SR, AI Feynman, FunSearch and SRBench. Look at t
 | Seed (expression) | A starting formula given to a population |
 | Skeleton | A formula with its constants replaced by `C` |
 | Operator weight | How often the search picks an operator. Unlikely ones are 10 times rarer |
+
+## More commands
+
+Compare the ways of splitting the budget on development laws:
+
+```bash
+uv run python -m physlaw.phase4 final --seeds 1 2 --budget 5000 --jobs 4 --log try.jsonl
+```
+
+Try the network experiment on development laws:
+
+```bash
+uv run python -m physlaw.network_experiment run --seeds 1 2 --budget 5000 --jobs 4 --out try-network
+```
+
+It writes a report with the true function and both discovered equations for every law, plots, and the errors at 1,000 points. A run this small only shows that it works: a verdict needs at least 5 seeds.
+
+Draw the chart of the README again from the saved logs:
+
+```bash
+uv run python -m physlaw.summary
+```
+
+**Please do not add `--final` to any command.** It runs the ten test laws, which are kept for single, planned runs.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/physlaw/population.py`, `fitness.py`, `fitting.py` | The search itself |
+| `src/physlaw/families.py`, `portfolio.py`, `allocator.py` | The hypotheses and the shared budget |
+| `src/physlaw/advice.py`, `llm.py`, `local.py` | Advice: the fixed rule, and clients for an LLM |
+| `src/physlaw/recovery.py` | The check for the true law |
+| `src/physlaw/editor.py`, `baselines.py` | Small formula edits, PySR and a small LLM-SR |
+| `src/physlaw/network.py`, `function_error.py`, `plots.py`, `network_experiment.py` | The network experiment, its 1,000-point comparison and its plots |
+| `src/physlaw/phase4.py`, `phase5.py` | The experiments that are ready to run |
+| `src/physlaw/summary.py` | The chart in the README |
+| `results/` | Output of the tests from phase 2 on, including failed ones |

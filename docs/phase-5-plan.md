@@ -11,7 +11,7 @@ The three LLM arms (`llm_only`, `combined`, `shuffled`) can now run with the fre
 - An outage of the local server stops the command. It never becomes a failed run or zero advice. Answers are kept, so a second start asks only what is missing.
 - `final` still refuses an arm without a tuned setting, so the LLM arms need `tune` first.
 - With `combined`, `softmax`, `shuffled` and `rule` together, the report adds the main claim of the design: Combined must beat the other three. If one is missing, the report says so and shows the intervals for information only.
-- The pilot was skipped, so nothing shows yet that this model gives a useful signal. Run the pilot first.
+- The [pilot](phase-4-local-pilot.md#result-fail) ran and **failed**: this model names the right hypothesis no more often than chance. So the three LLM arms are not tuned and do not run with it.
 
 ## Part 2: structural editor
 
@@ -72,16 +72,18 @@ One fresh review: no critical finding, 2 important, 6 minor. All are fixed or st
 
 In this order:
 
-1. **[Final test](phase-4-final-test.md) of phase 4**, without an LLM. Ready, about 3.5 hours.
-2. **[Pilot](phase-4-local-pilot.md)**: does the local model name the right hypothesis more often than chance? About 6 hours. If not, stop with the LLM arms and report that.
-3. **Tune** `llm_only` and `combined` (`python -m physlaw.phase4 tune`), then `final` with all seven arms on seeds that no arm has used.
+1. **[Final test](phase-4-final-test.md) of phase 4**, without an LLM. **Done:** following the scores helps very little, the rule adds nothing.
+2. **[Pilot](phase-4-local-pilot.md)**: does the local model name the right hypothesis more often than chance? **Done: no.** The LLM arms stop here.
+3. **Dropped, because the pilot failed.** Tune `llm_only` and `combined` (`python -m physlaw.phase4 tune`), then `final` with all seven arms on seeds that no arm has used.
 4. **Editor** on development laws, then once on the test laws.
 5. **Comparison** with PySR and LLM-SR. PySR must be installed first.
 
 After step 1 the test laws are no longer unseen. Every later step must choose its settings on development laws only, and its report must say which use of the test laws it is.
 
-Nothing here is approved as a benchmark yet. Before the first one, fix seeds, laws, `--answers` and `--jobs` in this file. Free seeds: 6300 to 6307 (pilot), 6400 and up for tuning, 7100 to 7199 for phase 5. Without `--final`, only development laws run.
+Nothing here is approved as a benchmark yet. Before the first one, fix seeds, laws, `--answers` and `--jobs` in this file. Free seeds: 6400 and up for tuning, 7100 to 7199 for phase 5. Without `--final`, only development laws run.
 
 Time with the local model on this computer, without thinking: about 100 s per editor question, so about 3 minutes per run with two questions, one at a time. A formula answer for `llmsr` takes 1 to 6 s, so 100 answers take 3 to 10 minutes. For `pysr_time`, keep `--jobs` at or below the number of fast cores, so that runs do not slow each other down.
+
+**Memory:** start `llama-server` with `--load-mode none --cache-ram 0`. By default it keeps up to 8 GB of old prompts, which stopped the pilot twice.
 
 **Interruptions:** run the same command again with the same `--log` and `--record`. Finished runs and answers are kept. The log starts with its plan, so it cannot be mixed with another experiment, and `report` refuses it until every run is there. If a process dies, for example inside Julia, only that law, seed and noise level is marked as failed, for all methods in it. (`phase4` needs a new `--log`; only its answers are kept.)

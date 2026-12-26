@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. The run is postponed by the user and has not started.** The test laws were screened in stage A, with an equal split and with the right family favored. Softmax and Rule never ran on them.
+Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. It ran once, and phase 4 is finished: see the [result](#result).** The test laws were screened in stage A, with an equal split and with the right family favored. Softmax and Rule never ran on them.
 
 **Goal:** Find out whether splitting the budget by scores, or by scores plus a fixed rule, recovers more laws than an equal split.
 
@@ -15,7 +15,7 @@ Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. T
 ## What this test can and cannot answer
 
 - **It can answer** the open budget question for simple formulas: is following the scores better than sharing equally?
-- **It cannot answer** the main question of the project, whether an LLM allocates better than a formula. That stays **untested**: the paid pilot was cancelled for cost and the local pilot was skipped. Neither is a negative result.
+- **It cannot answer** the main question of the project, whether an LLM allocates better than a formula. That stays **untested**: the paid pilot was cancelled for cost. A local pilot ran after this test and [failed](phase-4-local-pilot.md#result-fail), but it covers one small model only.
 - **It uses up the test laws.** A later test with an LLM would need new laws that nobody has seen results on.
 
 ## The four arms
@@ -93,6 +93,29 @@ Until then, the search, the arms, the settings and the rules above must not chan
 - **If the whole command dies** (a process is killed, the computer stops), it starts again with the same seeds and the same code, and this is recorded here. The partial log is not looked at.
 - **Any verdict ends phase 4.** Settings, laws and rules are not changed to improve the result.
 
+## Result
+
+| How the budget is split | Clean | 1% noise | Together |
+|---|---|---|---|
+| Equal split, original operators | 256 of 700 | 86 of 700 | 342 of 1,400 (24.4%) |
+| Equal split, own operators | 303 | 100 | 403 (28.8%) |
+| Softmax on the scores | 312 | 126 | **438 (31.3%)** |
+| Scores plus the fixed rule | 299 | 124 | 423 (30.2%) |
+
+| Question | Difference | 95% interval | Verdict |
+|---|---|---|---|
+| Softmax − equal split, own operators | +0.025 | +0.001 to +0.049 | **A win too small to matter** |
+| Rule − softmax | −0.011 | −0.031 to +0.010 | **Equivalent** |
+
+With the laws resampled too, both intervals contain 0 (−0.027 to +0.078 and −0.041 to +0.019), so nothing is claimed beyond these ten laws.
+
+- **Following the scores helps very little.** The interval only just excludes 0, and the gain is not evenly spread: `pow_two` alone gives +0.19, while three laws lose.
+- **The fixed rule adds nothing to the scores.** It sends less budget to the right family (23.7%) than softmax alone (25.9%). An equal split gives 20%.
+- **Softmax fails where early scores mislead**, as expected: −0.011 on those five laws, +0.061 on the others. This is only a hint, because the test data itself defines the groups.
+- **Softmax against the original equal split** gives +0.069, but +0.044 of that comes from the own operators, not from allocation.
+
+Full output: `results/phase-4-final.txt` and `results/phase-4-final.jsonl`.
+
 ## Also reported, without deciding anything
 
 - Recovery per law, per family and per noise level
@@ -145,9 +168,9 @@ Until then, the search, the arms, the settings and the rules above must not chan
 ### Task 2: Review and run
 
 - [x] One fresh review of the report and this plan, because the test laws can be used only once. Fix what matters, commit. (Nothing critical, two important gaps in the rules above, four minor points; all fixed. No test law was run in the review.)
-- [ ] **Stop. Ask the user to approve the run.**
-- [ ] Run it once with a clean, committed tree, and record the commit here.
-- [ ] Recalculate both verdicts from the log with separate code.
+- [x] **Stop. Ask the user to approve the run.** Approved. The code gained the optional editor and the local model since the review. The four arms gave byte-identical output before and after, on development laws.
+- [x] Run it once with a clean, committed tree: commit `d65b767`, 3 hours 5 minutes, 6,160 runs, none failed or undecided.
+- [x] Recalculate both verdicts from the log with separate code. Same differences, intervals equal to within 0.001.
 - [ ] Record the result here, whatever it is, update the design and the study guide, commit.
 - [ ] **Stop. Report to the user.** Phase 4 ends.
 

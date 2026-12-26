@@ -1,0 +1,64 @@
+final test
+
+noise 0: recovered runs
+law                         uniform  uniform_own      softmax         rule
+exp_growth_line                  28           33           27           27
+exp_square                       17           22           30           26
+pow_two                          35           29           46           42
+pow_x_over                       21           31           26           23
+log_ratio                        39           45           32           34
+log_over_square                  15           14            6            3
+poly_three_roots                  8           39           36           42
+poly_quartic_cubic               18           18           27           23
+logistic_x_below                 17           21           30           32
+logistic_x_falling               58           51           52           47
+hill                             36           59           58           56
+
+noise 0.01: recovered runs
+law                         uniform  uniform_own      softmax         rule
+exp_growth_line                   0            3            4            8
+exp_square                        3            2            2            7
+pow_two                           3            4           13            7
+pow_x_over                       10            9           15           12
+log_ratio                        11           18           19           21
+log_over_square                   4            5            4            5
+poly_three_roots                 13           25           29           19
+poly_quartic_cubic                2            3            5            8
+logistic_x_below                  6            5            6           10
+logistic_x_falling               34           26           29           27
+hill                             16           13           17           24
+
+by family, both noise levels: recovered runs
+exponential                      48           60           63           68
+power                            69           73          100           84
+logarithmic                      69           82           61           63
+polynomial                       41           85           97           92
+logistic                        115          103          117          116
+
+medians       own budget  evaluations  test error    beyond x  size
+uniform            20.0%        49923    3.22e-05      0.0082    18
+uniform_own        20.0%        50121    2.13e-05     0.00371    18
+softmax            25.9%        44866    1.22e-05     0.00175    17
+rule               23.7%        48558    1.23e-05     0.00217    17
+evaluations: recovered runs only
+
+laws with misleading early scores (5): pow_x_over, log_ratio, log_over_square, poly_three_roots, poly_quartic_cubic
+  misleading laws: recovery softmax - uniform_own = -0.011 (95% interval -0.047 to +0.024)
+  misleading laws: recovery rule - softmax = -0.013 (95% interval -0.043 to +0.017)
+  other laws: recovery softmax - uniform_own = +0.061 (95% interval +0.030 to +0.094)
+  other laws: recovery rule - softmax = -0.009 (95% interval -0.037 to +0.019)
+
+for information
+  recovery rule - uniform_own = +0.014 (95% interval -0.011 to +0.040)
+  recovery softmax - uniform = +0.069 (95% interval +0.036 to +0.101)
+  recovery rule - uniform = +0.058 (95% interval +0.026 to +0.090)
+  recovery uniform_own - uniform = +0.044 (95% interval +0.012 to +0.075)
+
+runs 6160: undecided 0, failed 0
+hill: undecided 0, failed 0
+
+DECIDES
+recovery softmax - uniform_own = +0.025 (95% interval +0.001 to +0.049): win, too small to matter
+  with laws resampled too -0.027 to +0.078: no claim beyond these laws
+recovery rule - softmax = -0.011 (95% interval -0.031 to +0.010): equivalent
+  with laws resampled too -0.041 to +0.019: no claim beyond these laws
