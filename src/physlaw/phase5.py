@@ -7,7 +7,6 @@ import os
 import sys
 import zlib
 from collections import Counter
-from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import asdict
 from itertools import product
@@ -15,7 +14,7 @@ from time import perf_counter
 
 import numpy as np
 
-from physlaw import baselines
+from physlaw import baselines, runlog
 from physlaw.baselines import Found, FormulaAdvisor, FormulaConfig
 from physlaw.editor import EditAdvisor, EditConfig, random_editor
 from physlaw.gate import judge
@@ -164,6 +163,15 @@ def _failed(experiment, arm, law, seed, noise, budget, err: Exception) -> Row:
     }
 
 
+def _lost(experiment: str, what, law: str, seed: int, noise: float, budget: int, *rest) -> list[Row]:
+    arms = [what] if experiment == "edit" else what
+    return [_failed(experiment, arm, law, seed, noise, budget, rest[-1]) for arm in arms]
+
+
+def _keys(plan: dict) -> list[list]:
+    return [list(k) for k in product(plan["what"], plan["laws"], plan["seeds"], plan["noise"])]
+
+
 def _job(experiment: str, what, law: str, seed: int, noise: float, budget: int, *rest) -> list[Row]:
     """One line of the log."""
     if experiment == "compare":
@@ -174,94 +182,6 @@ def _job(experiment: str, what, law: str, seed: int, noise: float, budget: int, 
         raise
     except Exception as err:
         return [_failed(experiment, what, law, seed, noise, budget, err)]
-
-
-def _key(job) -> str:
-    """Names a job in the log: what runs, on which law, seed and noise level."""
-    return json.dumps(job[1:5])
-
-
-def _run_all(jobs: list[tuple], processes: int, log: str) -> None:
-    """Adds the jobs that are not in the log yet, one line each. A lost process loses one job."""
-    done = _lines(log)[1]
-    waiting = [j for j in jobs if _key(j) not in done]
-    with open(log, "a") as out:
-
-        def save(job: tuple, rows: list[Row]) -> None:
-            line = {"job": json.loads(_key(job)), "rows": rows}
-            print(json.dumps(line, allow_nan=False), file=out, flush=True)
-
-        while waiting:
-            running: dict[Future, tuple] = {}
-            suspects = []
-            pool = ProcessPoolExecutor(processes)
-            try:
-                while (waiting or running) and not suspects:
-                    try:
-                        while waiting and len(running) < processes:
-                            running[pool.submit(_job, *waiting[0])] = waiting[0]
-                            waiting.pop(0)
-                    except BrokenProcessPool:
-                        pass  # the running jobs below report it
-                    for f in wait(running, return_when=FIRST_COMPLETED).done:
-                        job = running.pop(f)
-                        try:
-                            save(job, f.result())
-                        except BrokenProcessPool:
-                            suspects.append(job)
-                if suspects:
-                    for f, job in running.items():
-                        try:
-                            save(job, f.result())
-                        except BrokenProcessPool:
-                            suspects.append(job)
-            finally:
-                pool.shutdown(cancel_futures=True)
-            for job in suspects:  # one of them ended the process: alone, it shows which
-                with ProcessPoolExecutor(1) as alone:
-                    try:
-                        rows = alone.submit(_job, *job).result()
-                    except BrokenProcessPool as err:
-                        experiment, what, *where = job[:6]
-                        arms = [what] if experiment == "edit" else what
-                        rows = [_failed(experiment, arm, *where, err) for arm in arms]
-                save(job, rows)
-
-
-def _lines(log: str) -> tuple[dict, dict[str, list[Row]]]:
-    """The plan of a log, and the rows of every finished job. ValueError if it is not a log."""
-    try:
-        with open(log) as f:
-            head, *lines = [json.loads(line) for line in f if line.endswith("\n")]
-        found = {json.dumps(line["job"]): line["rows"] for line in lines}
-        plan = head["plan"]
-    except (OSError, ValueError, KeyError, TypeError) as err:
-        raise ValueError(f"{log} is not a log of this command") from err
-    if len(found) < len(lines):
-        raise ValueError(f"{log} holds a run twice")
-    return plan, found
-
-
-def _open_log(log: str, plan: dict) -> None:
-    """Starts a log with its plan, or checks that it belongs to the same plan."""
-    if not os.path.exists(log):
-        with open(log, "x") as f:
-            print(json.dumps({"plan": plan}), file=f)
-        return
-    if _lines(log)[0] != json.loads(json.dumps(plan)):
-        raise ValueError(f"{log} belongs to another experiment; choose another name")
-    with open(log, "rb+") as f:  # a crash can leave half a line at the end
-        f.truncate(f.read().rfind(b"\n") + 1)
-
-
-def _finished(log: str) -> list[Row]:
-    """Every planned run, in the planned order. ValueError when one is missing."""
-    plan, found = _lines(log)
-    wanted = [json.dumps(j) for j in product(
-        plan["what"], plan["laws"], plan["seeds"], plan["noise"])]
-    if set(wanted) != set(found):
-        raise ValueError(f"{log} is not finished: {len(set(wanted) - set(found))} runs are missing")
-    return [row for key in wanted for row in found[key]]
 
 
 def _report(rows: list[Row]) -> None:
@@ -329,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "report":
         try:
-            _report(_finished(args.log))
+            _report(runlog.finished(args.log, _keys(runlog.plan_of(args.log))))
         except ValueError as err:
             print(err, file=sys.stderr)
             return 2
@@ -365,21 +285,18 @@ def main(argv: list[str] | None = None) -> int:
         "model": asdict(advisor.config) if advisor else None,
     }
     try:
-        _open_log(args.log, plan)
+        runlog.start(args.log, plan)
     except ValueError as err:
         parser.error(str(err))
     extra = (args.answers, advisor) if args.command == "compare" else (advisor,)
-    jobs = [
-        (args.command, what, law, seed, noise, args.budget, *extra, args.final)
-        for what, law, seed, noise in product(whats, plan["laws"], plan["seeds"], plan["noise"])
-    ]
+    jobs = [(key, (args.command, *key, args.budget, *extra, args.final)) for key in _keys(plan)]
     try:
-        _run_all(jobs, args.jobs, args.log)
+        runlog.run(jobs, _job, _lost, args.jobs, args.log)
     except ServerError as err:
         print(f"stopped: {err}\nFinished runs and answers are kept. Run the same command again "
               "to go on.", file=sys.stderr)
         return 2
-    _report(_finished(args.log))
+    _report(runlog.finished(args.log, _keys(plan)))
     return 0
 
 
