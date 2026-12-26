@@ -20,7 +20,7 @@ from physlaw.allocator import z_scores
 from physlaw.families import FAMILIES
 from physlaw.llm import Advisor, accuracy, question
 from physlaw.local import LocalClient, LocalConfig, WrongServer, check_server
-from physlaw.phase2 import RESAMPLES, Interval, paired_interval
+from physlaw.phase2 import Interval, general_interval, paired_interval
 from physlaw.phase3 import NOISE_LEVELS, above_zero
 from physlaw.portfolio import Portfolio
 from physlaw.tasks import BALANCED_DEV, BALANCED_TEST, LAWS, make_data
@@ -91,13 +91,8 @@ def accuracy_interval(right: dict[Case, float], over_laws: bool = False) -> Inte
         values[law][seed].append(v - CHANCE)
     per_seed = {law: [float(np.mean(v)) for v in s.values()] for law, s in values.items()}
     rng = np.random.default_rng(0)
-    if not over_laws:
-        return paired_interval(per_seed, rng, level=0.95)
-    x = np.array(list(per_seed.values()))
-    laws = rng.integers(len(x), size=(RESAMPLES, len(x), 1))
-    seeds = rng.integers(x.shape[1], size=(RESAMPLES, *x.shape))
-    low, high = np.quantile(x[laws, seeds].mean(axis=(1, 2)), [0.025, 0.975])
-    return float(x.mean()), float(low), float(high)
+    interval = general_interval if over_laws else paired_interval
+    return interval(per_seed, rng, level=0.95)
 
 
 def _report(rows: list[dict], advisor: Advisor) -> bool:

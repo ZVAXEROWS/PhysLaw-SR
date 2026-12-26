@@ -247,3 +247,11 @@ def test_being_right_on_three_laws_by_luck_does_not_pass(capsys):
     rows = [r | {"right": float(r["law"] in lucky)} for r in report_rows(0.0, 0.0)]
     assert not pilot._report(rows, SimpleNamespace(failed=lambda: 0))
     assert "decides" in capsys.readouterr().out.strip().splitlines()[-1]
+
+
+def test_pilot_interval_is_unchanged():
+    """The numbers were taken before the code moved to phase2."""
+    g = np.random.default_rng(3)
+    right = {(law, s, 0.0, 2): float(g.random() < 0.4) for law in BALANCED_DEV for s in range(8)}
+    assert accuracy_interval(right) == pytest.approx((0.2, 0.1, 0.3))
+    assert accuracy_interval(right, over_laws=True) == pytest.approx((0.2, 0.0625, 0.3375))

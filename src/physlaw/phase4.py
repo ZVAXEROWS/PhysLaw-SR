@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from collections import Counter
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
@@ -17,7 +18,8 @@ from physlaw.expr import Node, evaluate
 from physlaw.families import FAMILIES
 from physlaw.fitness import nmse, y_scale
 from physlaw.gate import judge
-from physlaw.phase2 import Interval, paired_interval
+from physlaw.llm import accuracy
+from physlaw.phase2 import Interval, general_interval, paired_interval
 from physlaw.phase3 import NOISE_LEVELS, above_zero
 from physlaw.portfolio import Advise, Allocate, Portfolio
 from physlaw.tasks import (
@@ -35,17 +37,15 @@ EQUAL_ARMS = ("uniform", "uniform_own")
 LLM_ARMS = ("llm_only", "combined", "shuffled")
 READY_ARMS = tuple(a for a in ARMS if a not in LLM_ARMS)  # the LLM client is stage C
 DELTA = 0.05
-# The first three and the last decide the main claim and its use in practice.
-COMPARISONS = (
-    ("combined", "softmax"),
-    ("combined", "shuffled"),
-    ("combined", "rule"),
-    ("combined", "uniform"),
-    ("rule", "softmax"),
-    ("softmax", "uniform_own"),
+# The final test has no LLM arms. Only the first two get a verdict (docs/phase-4-final-test.md).
+DECIDING = (("softmax", "uniform_own"), ("rule", "softmax"))
+FOR_INFORMATION = (
+    ("rule", "uniform_own"),
     ("softmax", "uniform"),
+    ("rule", "uniform"),
     ("uniform_own", "uniform"),
 )
+MISLEADING = 0.2  # the best early score is right less often than chance
 REPORTED = "hill"  # belongs to no family, so it is not pooled
 
 Row = dict[str, object]
@@ -222,13 +222,108 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
                 for a in arms
             )
             print(f"{law:<22}", *(f"{c:>12}" for c in counts))
-    print(f"\nruns {len(rows)}, undecided {sum(r['undecided'] for r in rows)}")
-    for arm, baseline in COMPARISONS:
-        if arm in arms and baseline in arms:
-            d = differences(rows, arm, baseline, laws)
-            mean, low, high = i = paired_interval(d, np.random.default_rng(0), level=0.95)
-            print(f"recovery {arm} - {baseline} = {mean:+.3f} "
-                  f"(95% interval {low:+.3f} to {high:+.3f}): {verdict(i)}")
+    families = {law: (BALANCED_DEV | BALANCED_TEST)[law] for law in laws}
+    pooled = [r for r in rows if r["law"] in families]
+    print("\nby family, both noise levels: recovered runs")
+    for family in FAMILIES:
+        counts = (
+            sum(r["recovered"] for r in pooled
+                if r["arm"] == a and families[r["law"]] == family)
+            for a in arms
+        )
+        print(f"{family:<22}", *(f"{c:>12}" for c in counts))
+
+    print(f"\n{'medians':<12}{'own budget':>12}{'evaluations':>13}{'test error':>12}"
+          f"{'beyond x':>12}{'size':>6}")
+    for arm in arms:
+        mine = [r for r in pooled if r["arm"] == arm]
+        reached = [r["evals_to_recovery"] for r in mine if r["recovered"]]
+        print(f"{arm:<12}{own_share(rows, arm, families):>12.1%}{_median(reached):>13}"
+              f"{_median([r['test_error'] for r in mine], 3):>12}"
+              f"{_median([r['extrapolation_error'] for r in mine], 3):>12}"
+              f"{_median([r['size'] for r in mine]):>6}")
+    print("evaluations: recovered runs only")
+
+    def both(pair: tuple[str, str]) -> bool:
+        return pair[0] in arms and pair[1] in arms
+
+    if "uniform_own" in arms:
+        hard = misleading(rows, families)
+        rest = [law for law in laws if law not in hard]
+        print(f"\nlaws with misleading early scores ({len(hard)}): {', '.join(hard) or 'none'}")
+        for label, group in (("misleading laws", hard), ("other laws", rest)):
+            if not group:
+                print(f"  {label}: none")
+                continue
+            for pair in filter(both, DECIDING):
+                print(f"  {label}: {_compared(pair, _interval(rows, pair, group))}")
+
+    print("\nfor information")
+    for pair in filter(both, FOR_INFORMATION):
+        print(f"  {_compared(pair, _interval(rows, pair, laws))}")
+
+    undecided = sum(r["undecided"] for r in rows)
+    print(f"\nruns {len(rows)}, undecided {undecided}")
+    if undecided:
+        print("PROVISIONAL: check the undecided formulas again without the time limit")
+    print("\nDECIDES")
+    for pair in filter(both, DECIDING):
+        i = _interval(rows, pair, laws)
+        wide = general_interval(differences(rows, *pair, laws), np.random.default_rng(0))
+        claim = "holds for other laws of this kind" if above_zero(i) and above_zero(wide) else (
+            "no claim beyond these laws")
+        print(f"{_compared(pair, i)}: {verdict(i)}")
+        print(f"  with laws resampled too {wide[1]:+.3f} to {wide[2]:+.3f}: {claim}")
+
+
+def _interval(rows: list[Row], pair: tuple[str, str], laws: Iterable[str]) -> Interval:
+    return paired_interval(differences(rows, *pair, laws), np.random.default_rng(0), level=0.95)
+
+
+def _compared(pair: tuple[str, str], interval: Interval) -> str:
+    mean, low, high = interval
+    return (f"recovery {pair[0]} - {pair[1]} = {mean:+.3f} "
+            f"(95% interval {low:+.3f} to {high:+.3f})")
+
+
+def _median(values: list[float | None], digits: int = 6) -> str:
+    """A run without a value is worse than any other."""
+    middle = np.median([np.inf if v is None else v for v in values]) if values else np.inf
+    return f"{middle:.{digits}g}" if np.isfinite(middle) else "-"
+
+
+def misleading(rows: list[Row], families: dict[str, str]) -> list[str]:
+    """Laws whose best score after round 1 of uniform_own is rarely that of the right family."""
+    right = {law: [] for law in families}
+    for r in rows:
+        if r["arm"] == "uniform_own" and r["law"] in families:
+            scores = [-1.0 if f is None else f for f in r["rounds"][0]["fitness"]]
+            right[r["law"]].append(accuracy(scores, FAMILIES.index(families[r["law"]])))
+    return [law for law, v in right.items() if np.mean(v) < MISLEADING - 1e-9]
+
+
+def own_share(rows: list[Row], arm: str, families: dict[str, str]) -> float:
+    """Share of all evaluations that went to the right family."""
+    spent = [
+        (r["rounds"][-1]["spent"], FAMILIES.index(families[r["law"]]))
+        for r in rows if r["arm"] == arm and r["law"] in families
+    ]
+    return sum(s[own] for s, own in spent) / sum(sum(s) for s, _ in spent)
+
+
+def _read_log(log: str, jobs: list[tuple]) -> list[Row] | None:
+    """The rows, only if they are exactly these runs, each once."""
+    try:
+        with open(log) as f:
+            rows = [json.loads(line) for line in f]
+        found = Counter(
+            (r["arm"], r["law"], r["seed"], r["noise"], r["budget"], json.dumps(r["settings"]))
+            for r in rows
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    wanted = Counter((*j[:5], json.dumps(asdict(j[5]) if j[5] else None)) for j in jobs)
+    return rows if found == wanted else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -240,7 +335,10 @@ def main(argv: list[str] | None = None) -> int:
     test = commands.add_parser("final", help="compare arms; development laws unless --final")
     test.add_argument("--arms", nargs="+", choices=READY_ARMS, default=list(READY_ARMS))
     test.add_argument("--final", action="store_true", help="use the test laws, which is done once")
-    for p in (tune, test):
+    again = commands.add_parser("report", help="print the report of `final` again from its log")
+    again.add_argument("--arms", nargs="+", choices=READY_ARMS, default=list(READY_ARMS))
+    again.add_argument("--final", action="store_true", help="the log is about the test laws")
+    for p in (tune, test, again):
         p.add_argument("--seeds", type=int, nargs="+", required=True)
         p.add_argument("--budget", type=int, default=100_000, help="evaluations per run")
         p.add_argument("--jobs", type=int, default=4, help="parallel processes")
@@ -248,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.jobs < 1 or args.budget < 1 or min(args.seeds) < 0:
         parser.error("--jobs and --budget must be at least 1, and seeds cannot be negative")
-    if os.path.exists(args.log):
+    if args.command != "report" and os.path.exists(args.log):
         parser.error(f"{args.log} already exists; choose another name")
     seeds = list(dict.fromkeys(args.seeds))
 
@@ -274,7 +372,15 @@ def main(argv: list[str] | None = None) -> int:
             arms, [*laws, REPORTED] if args.final else laws, seeds, NOISE_LEVELS
         )
     ]
-    _report_final(_run_all(jobs, args.jobs, args.log), arms, laws, args.final)
+    if args.command == "report":
+        rows = _read_log(args.log, jobs)
+        if rows is None:
+            print(f"{args.log} does not match these seeds, arms, laws, budget and settings",
+                  file=sys.stderr)
+            return 2
+    else:
+        rows = _run_all(jobs, args.jobs, args.log)
+    _report_final(rows, arms, laws, args.final)
     return 0
 
 

@@ -51,6 +51,19 @@ def paired_interval(
     return float(np.mean([v.mean() for v in values])), float(low), float(high)
 
 
+def general_interval(
+    differences: dict[str, list[float]], rng: np.random.Generator, level: float = 0.95
+) -> Interval:
+    """Like paired_interval, but the laws are resampled too: would it hold for other laws?"""
+    x = np.array(list(differences.values()), dtype=float)
+    laws = rng.integers(len(x), size=(RESAMPLES, len(x), 1))
+    seeds = rng.integers(x.shape[1], size=(RESAMPLES, *x.shape))
+    low, high = np.quantile(
+        x[laws, seeds].mean(axis=(1, 2)), [(1 - level) / 2, (1 + level) / 2]
+    )
+    return float(x.mean()), float(low), float(high)
+
+
 def gate_passes(speed: Interval, noisy: Interval) -> bool:
     """speed: ln(evaluations, both / phase1), clean. noisy: recovery, both - phase1."""
     return speed[2] < 0 or noisy[1] > 0

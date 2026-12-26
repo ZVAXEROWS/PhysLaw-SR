@@ -184,11 +184,163 @@ def test_tuned_settings_are_on_the_grid():
 def test_final_reports_95_percent_intervals(capsys):
     g = np.random.default_rng(0)
     rows = [
-        {"arm": a, "law": law, "seed": s, "noise": n, "recovered": bool(g.random() < 0.5),
-         "undecided": False}
+        row(a, law, s, n, bool(g.random() < 0.5))
         for a in ("softmax", "rule") for law in BALANCED_DEV for s in range(8) for n in (0.0, 0.01)
     ]
     phase4._report_final(rows, ["softmax", "rule"], list(BALANCED_DEV), False)
     d = differences(rows, "rule", "softmax", BALANCED_DEV)
     _, low, high = phase4.paired_interval(d, np.random.default_rng(0), level=0.95)
     assert f"{low:+.3f} to {high:+.3f}" in capsys.readouterr().out
+
+
+def row(arm, law, seed=1, noise=0.0, won=False, spent=(1, 1, 1, 1, 1), first=None, **extra):
+    """A finished run, written by hand. `first` is the fitness after round 1."""
+    start = {"round": 1, "fitness": first or [0.5, 0.4, 0.3, 0.2, 0.1], "spent": [1] * 5}
+    end = {"round": 10, "fitness": [0.1, 0.2, 0.3, 0.4, 0.5], "spent": list(spent)}
+    settings = phase4.TUNED.get(arm)
+    return {
+        "arm": arm, "law": law, "seed": seed, "noise": noise, "budget": 100, "recovered": won,
+        "settings": phase4.asdict(settings) if settings else None, "undecided": False,
+        "evals_to_recovery": 40 if won else None, "size": 7, "test_error": 1e-3,
+        "extrapolation_error": 1e-2, "rounds": [start, end],
+    } | extra
+
+
+def full(win=lambda arm, law, seed: False, seeds=(1, 2, 3, 4), **extra):
+    return [
+        row(a, law, s, n, win(a, law, s), **extra)
+        for a in phase4.READY_ARMS for law in BALANCED_DEV for s in seeds for n in (0.0, 0.01)
+    ]
+
+
+def report(rows, arms=phase4.READY_ARMS):
+    phase4._report_final(rows, list(arms), list(BALANCED_DEV), False)
+
+
+BEST_POWER, BEST_EXP = [0.1, 0.9, 0.1, 0.1, 0.1], [0.9, 0.1, 0.1, 0.1, 0.1]
+
+
+def test_misleading_uses_round_one_of_uniform_own():
+    law = {"exp_line": "exponential"}
+
+    def group(right, wrong, arm="uniform_own", tie=0):
+        first = [BEST_EXP] * right + [BEST_POWER] * wrong + [[0.9, 0.9, 0.1, 0.1, None]] * tie
+        return phase4.misleading([row(arm, "exp_line", s, first=f) for s, f in enumerate(first)], law)
+
+    assert group(1, 9) == ["exp_line"]
+    assert group(2, 8) == [] and group(1, 4) == []  # exactly 20% is not misleading
+    assert group(1, 8, tie=1) == ["exp_line"] and group(1, 7, tie=2) == []  # a tie counts half
+    others = [row(a, "exp_line", s, first=BEST_POWER) for a in ("softmax", "uniform") for s in range(9)]
+    assert phase4.misleading([*others, row("uniform_own", "exp_line", first=BEST_EXP)], law) == []
+
+
+def test_own_share():
+    families = {"exp_line": "exponential", "pow_decay": "power"}
+    rows = [
+        row("softmax", "exp_line", spent=(60, 10, 10, 10, 10)),
+        row("softmax", "pow_decay", spent=(20, 40, 20, 20, 0)),
+        row("rule", "exp_line", spent=(0, 0, 0, 0, 100)),
+        row("softmax", "hill", spent=(100, 0, 0, 0, 0)),
+    ]
+    assert phase4.own_share(rows, "softmax", families) == pytest.approx(0.5)
+
+
+def test_medians_without_any_recovery_or_formula(capsys):
+    report(full(size=None, test_error=None, extrapolation_error=None))
+    out = capsys.readouterr().out
+    line = next(x for x in out.splitlines() if x.startswith("softmax"))
+    assert line.split() == ["softmax", "20.0%", "-", "-", "-", "-"]
+
+
+def test_medians(capsys):
+    rows = full(lambda a, law, s: s == 1)
+    for r in rows:
+        if r["seed"] == 2:  # a run without a formula is worse than any error
+            r["test_error"] = None
+    report(rows)
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("rule "))
+    assert line.split() == ["rule", "20.0%", "40", "0.001", "0.01", "7"]
+
+
+@pytest.mark.parametrize("best, expected", [(None, "none"), ([0.1, 0.1, 0.1, 0.1, 0.1], "none")])
+def test_misleading_group_can_be_empty(capsys, best, expected):
+    rows = full()
+    for r in rows:
+        right = FAMILIES.index(BALANCED_DEV[r["law"]])
+        r["rounds"][0]["fitness"] = best or [float(i == right) for i in range(5)]
+    report(rows)
+    assert f"misleading early scores (0): {expected}" in capsys.readouterr().out
+
+
+def test_misleading_group_can_hold_every_law(capsys):
+    rows = full()
+    for r in rows:
+        right = FAMILIES.index(BALANCED_DEV[r["law"]])
+        r["rounds"][0]["fitness"] = [float(i == (right + 1) % 5) for i in range(5)]
+    report(rows)
+    out = capsys.readouterr().out
+    assert "misleading early scores (10): " in out and "other laws: none" in out
+
+
+def test_deciding_and_informative_comparisons_are_apart(capsys):
+    assert phase4.DECIDING == (("softmax", "uniform_own"), ("rule", "softmax"))
+    report(full())
+    out = capsys.readouterr().out
+    info, deciding = out.split("DECIDES")
+    for pair in ("rule - uniform_own", "softmax - uniform ", "rule - uniform ", "uniform_own - uniform "):
+        assert pair in info.split("for information")[1] and pair not in deciding
+    assert deciding.index("softmax - uniform_own") < deciding.index("rule - softmax")
+    assert "combined" not in out
+    assert not any(v in info for v in ("equivalent", "inconclusive", "win", "loss"))
+
+
+def test_general_claim_needs_both_intervals(capsys):
+    lucky = list(BALANCED_DEV)[:2]
+    report(full(lambda a, law, s: a == "softmax" and law in lucky))
+    main_part = capsys.readouterr().out.split("DECIDES")[1].split("rule - softmax")[0]
+    assert ": win\n" in main_part and "no claim beyond these laws" in main_part
+    report(full(lambda a, law, s: a == "softmax"))
+    main_part = capsys.readouterr().out.split("DECIDES")[1].split("rule - softmax")[0]
+    assert ": win\n" in main_part and "no claim" not in main_part and "other laws" in main_part
+
+
+def test_undecided_runs_make_the_verdict_provisional(capsys):
+    rows = full()
+    report(rows)
+    assert "PROVISIONAL" not in capsys.readouterr().out
+    rows[0]["undecided"] = True
+    report(rows)
+    assert "PROVISIONAL" in capsys.readouterr().out
+
+
+RUN = ["--seeds", "1", "2", "--budget", "300", "--arms", "uniform", "uniform_own"]
+
+
+def test_report_from_log_equals_report_after_the_run(tmp_path, capsys):
+    log = tmp_path / "f.jsonl"
+    main(["final", *RUN, "--jobs", "4", "--log", str(log)])
+    first = capsys.readouterr().out
+    before = log.read_bytes()
+    assert main(["report", *RUN, "--log", str(log)]) == 0
+    assert capsys.readouterr().out == first and log.read_bytes() == before
+
+
+def test_report_refuses_a_log_that_does_not_match(tmp_path, capsys):
+    rows = [json.dumps(r) for r in full()]
+    log = tmp_path / "f.jsonl"
+
+    def code(lines, *extra):
+        log.write_text("\n".join(lines))
+        return main(["report", "--seeds", "1", "2", "3", "4", "--budget", "100", *extra,
+                     "--log", str(log)])
+
+    assert code(rows) == 0
+    a_whole_arm = [r for r in rows if '"arm": "rule"' not in r]
+    for bad in (rows[:-1], [*rows, rows[0]], [*rows[:-1], rows[-1][:50]], a_whole_arm, []):
+        assert code(bad) == 2
+    assert code(rows, "--final") == 2
+    other = json.loads(rows[-1])
+    other["settings"]["beta"] = 1.0
+    assert code([*rows[:-1], json.dumps(other)]) == 2
+    assert "does not match" in capsys.readouterr().err
+    assert main(["report", "--seeds", "1", "--log", str(tmp_path / "none")]) == 2

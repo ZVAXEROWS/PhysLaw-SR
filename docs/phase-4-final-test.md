@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **proposal, not approved. Nothing was built or run, and no test law was touched.**
+Status: **approved with 70 seeds. The report is being built. The run itself needs a separate approval, and no test law was touched.**
 
 **Goal:** Find out whether splitting the budget by scores, or by scores plus a fixed rule, recovers more laws than an equal split.
 
@@ -116,11 +116,11 @@ This change is made before any test law result exists. No seeds are added afterw
 **Produces:**
 - `misleading(rows: list[Row], families: dict[str, str]) -> list[str]`, the laws in the group
 - `own_share(rows, arm, families) -> float`, the share of evaluations spent on the right family
-- `DECIDING = (("softmax", "uniform_own"), ("rule", "softmax"))` and `FOR_INFORMATION`, the four others. `COMPARISONS` keeps the LLM pairs for later and is no longer printed by `final`
+- `DECIDING = (("softmax", "uniform_own"), ("rule", "softmax"))` and `FOR_INFORMATION`, the four others. `COMPARISONS`, the list with the LLM pairs, is removed: nothing uses it any more
 - The interval over laws and seeds, moved out of `pilot.py` into one shared function, with the same numbers for the pilot
-- `python -m physlaw.phase4 report --log FILE`, which prints the same report from a finished log and refuses an incomplete one
+- `python -m physlaw.phase4 report` with the same options as `final`, which prints the same report from a finished log. It refuses a log that is not exactly those runs. (Changed while building: from the log alone, a missing arm at the end could not be noticed)
 
-- [ ] Failing tests:
+- [x] Failing tests:
   - `test_misleading_uses_round_one_of_uniform_own`: other arms and later rounds change nothing; exactly 20% is not misleading; a tie between two families counts half
   - `test_own_share`: hand-written spending
   - `test_medians_without_any_recovery_or_formula`: prints `-`
@@ -130,8 +130,8 @@ This change is made before any test law result exists. No seeds are added afterw
   - `test_report_from_log_equals_report_after_the_run`
   - `test_report_refuses_an_incomplete_log`: a missing run, a run that appears twice, a line cut short
   - `test_pilot_interval_is_unchanged`: numbers pinned before the move
-- [ ] Implement, run the whole suite, commit `extend the final report`.
-- [ ] Rehearse on development laws with throwaway seeds 9900 and 9901 and a budget of 5,000. It checks the command only and decides nothing.
+- [x] Implement, run the whole suite, commit `extend the final report`.
+- [x] Rehearse on development laws with throwaway seeds 9900 and 9901 and a budget of 5,000. It checks the command only and decides nothing.
 
 ### Task 2: Review and run
 
