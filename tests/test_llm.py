@@ -366,7 +366,7 @@ def test_accuracy_splits_ties():
 def test_the_real_package_accepts_the_request_offline(tmp_path):
     """The official client with a fake transport: no network, no account."""
     anthropic = pytest.importorskip("anthropic")
-    import httpx2
+    httpx2 = pytest.importorskip("httpx2")
 
     seen = []
 
@@ -395,7 +395,7 @@ def test_the_real_package_accepts_the_request_offline(tmp_path):
 
 def test_the_real_package_reports_status_errors_offline(tmp_path):
     anthropic = pytest.importorskip("anthropic")
-    import httpx2
+    httpx2 = pytest.importorskip("httpx2")
 
     client = anthropic.Anthropic(
         api_key="not-a-key",
@@ -454,7 +454,7 @@ def test_a_malformed_reply_is_a_bad_answer_at_full_cost(tmp_path, missing):
 def real_client(handle):
     """The official client as the project builds it, on a transport that has no network."""
     anthropic = pytest.importorskip("anthropic")
-    import httpx2
+    httpx2 = pytest.importorskip("httpx2")
 
     return anthropic.Anthropic(
         api_key="not-a-key",
@@ -465,7 +465,7 @@ def real_client(handle):
 
 
 def test_the_real_package_never_sends_more_than_is_reserved(tmp_path):
-    import httpx2
+    httpx2 = pytest.importorskip("httpx2")
 
     sent = []
 
@@ -480,7 +480,7 @@ def test_the_real_package_never_sends_more_than_is_reserved(tmp_path):
 
 
 def test_no_network_at_all_is_free_and_stops(tmp_path):
-    import httpx2
+    httpx2 = pytest.importorskip("httpx2")
 
     def handle(request):
         raise httpx2.ConnectError("no route", request=request)
