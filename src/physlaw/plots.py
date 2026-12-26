@@ -16,14 +16,15 @@ def lines(
     title: str, x: np.ndarray, series: list[Series], y_label: str, log: bool = False,
     limits: tuple[float, float] | None = None, mark: tuple[float, str] | None = None,
 ) -> str:
-    """Lines over x. With `log`, values below the lowest shown power of ten lie on the edge."""
+    """Lines over x. With `log`, values below 1e-12 lie on the edge, marked ≤."""
     width, height = 760, 420
     known = np.concatenate([v[np.isfinite(v)] for _, v, _, _ in series])
     if log:
         top = math.ceil(math.log10(max(known.max(initial=0), 1e-12)) + 1e-9)
         lowest = np.log10(np.maximum(known, 1e-12)).min(initial=top - 1)
-        low, high = max(math.floor(lowest), top - 10), top
+        low, high = math.floor(lowest), top
         ticks = list(range(low, high + 1, max(1, (high - low) // 5)))
+        edge = "≤" if known.min(initial=1) < 1e-12 else ""
     else:
         low, high = limits or (known.min(initial=0), known.max(initial=1))
         pad = 0.05 * (high - low or 1)
@@ -33,7 +34,7 @@ def lines(
     to_y = _scale(low, high, height - BOTTOM, TOP)
     out = [_text(16, 26, title, INK, 15, weight=600)]
     for t in ticks:
-        out += _grid_y(to_y(t), width, f"1e{t}" if log else f"{t:g}")
+        out += _grid_y(to_y(t), width, f"{edge if t == low else ''}1e{t}" if log else f"{t:g}")
     for t in _ticks(x[0], x[-1]):
         out.append(_text(to_x(t), height - BOTTOM + 18, f"{t:g}", MUTED, 12, "middle"))
     out += [_text(width - RIGHT, height - 10, "x", MUTED, 12, "end"),

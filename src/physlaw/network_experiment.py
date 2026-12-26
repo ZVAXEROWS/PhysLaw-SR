@@ -16,7 +16,8 @@ from time import perf_counter
 import numpy as np
 
 from physlaw import plots, runlog
-from physlaw.expr import evaluate, to_text
+from physlaw.baselines import MAX_PYSR_TEXT, parse
+from physlaw.expr import Node, evaluate, to_text
 from physlaw.function_error import measure, points
 from physlaw.gate import judge
 from physlaw.network import NetworkConfig, train
@@ -30,6 +31,7 @@ EXACT = 1e-6  # largest error of an exact match, as a share of the output range
 # Errors enter the verdict as powers of ten of the output range, inside these limits. Below the
 # lowest, digits no longer matter. An equation without a value counts as the highest.
 LOWEST, HIGHEST = -6.0, 3.0
+FEWEST_SEEDS = 5  # with fewer, the interval over seeds means nothing
 
 
 def generated(data: Data, seed: int, config: NetworkConfig) -> tuple[Data, dict[str, float]]:
@@ -43,28 +45,41 @@ def generated(data: Data, seed: int, config: NetworkConfig) -> tuple[Data, dict[
     return replace(data, train=Split(x, y)), costs
 
 
-def run_pair(
-    law: str, seed: int, noise: float, budget: int, config: NetworkConfig, final: bool = False
-) -> tuple[list[Row], dict[str, np.ndarray]]:
-    """Both pipelines on the same data: their rows, and their values on the 1,000 points."""
-    data = data_for(law, seed, noise, final)
+def write(e: Node) -> str:
+    """The equation with every digit. Negative numbers get brackets: -2 ** x is -(2 ** x)."""
+    return to_text(e, lambda v: f"({v!r})")
+
+
+def read(text: str) -> Node:
+    return parse(text, MAX_PYSR_TEXT)
+
+
+def predictions(law: str, equations: dict[str, str | None]) -> dict[str, np.ndarray]:
+    """The 1,000 points, the true values, and the values and errors of each pipeline."""
     x = points()
     truth = evaluate(LAWS[law].expr, x)
-    table, rows = {"x": x, "truth": truth}, []
-    for name in PIPELINES:
-        try:
-            row, values = _run_one(name, law, seed, noise, budget, config, data)
-        except Exception as err:
-            row, values = _failed(name, law, seed, noise, budget, err), np.full(len(x), np.nan)
-        rows.append(row)
-        table[name] = values
-    for name in PIPELINES:
+    table = {"x": x, "truth": truth}
+    for name, text in equations.items():
+        table[name] = evaluate(read(text), x) if text else np.full(len(x), np.nan)
+    for name in equations:
         with np.errstate(all="ignore"):
             table[f"error_{name}"] = np.abs(table[name] - truth)
-    return rows, table
+    return table
 
 
-def _run_one(name, law, seed, noise, budget, config, data) -> tuple[Row, np.ndarray]:
+def run_one(
+    name: str, law: str, seed: int, noise: float, budget: int, config: NetworkConfig,
+    final: bool = False,
+) -> Row:
+    """One pipeline. An error becomes a row without a result."""
+    data = data_for(law, seed, noise, final)
+    try:
+        return _search(name, law, seed, noise, budget, config, data)
+    except Exception as err:
+        return _failed(name, law, seed, noise, budget, err)
+
+
+def _search(name, law, seed, noise, budget, config, data) -> Row:
     costs = {"training_seconds": 0.0, "prediction_seconds": 0.0}
     if name == "network":
         data, costs = generated(data, seed, config)
@@ -76,9 +91,10 @@ def _run_one(name, law, seed, noise, budget, config, data) -> tuple[Row, np.ndar
     costs["evaluations"] = portfolio.counter.spent
     result = asdict(judge(law, seed, portfolio.best, portfolio.history, data))
     best = portfolio.best.expr if portfolio.best else None
-    row = _row(name, law, seed, noise, budget, best, result["recovered"]) | result
-    values = evaluate(best, points()) if best else np.full(len(points()), np.nan)
-    return row | {"costs": costs, "size": best.size if best else None, "failed": None}, values
+    if best and read(write(best)) != best:
+        raise RuntimeError("the equation cannot be saved without a change")
+    return _row(name, law, seed, noise, budget, best, result["recovered"]) | result | {
+        "costs": costs, "size": best.size if best else None, "failed": None}
 
 
 def _row(name, law, seed, noise, budget, best, recovered) -> Row:
@@ -86,7 +102,7 @@ def _row(name, law, seed, noise, budget, best, recovered) -> Row:
     output_range = float(np.ptp(evaluate(LAWS[law].expr, points())))
     return {
         "pipeline": name, "law": law, "seed": seed, "noise": noise, "budget": budget,
-        "truth": to_text(LAWS[law].expr), "errors": errors, "output_range": output_range,
+        "truth": to_text(LAWS[law].expr), "equation": write(best) if best else None, "errors": errors, "output_range": output_range,
         "exact": is_exact(recovered, errors["whole"], output_range),
     }
 
@@ -105,21 +121,12 @@ def _failed(name, law, seed, noise, budget, err: BaseException) -> Row:
     }
 
 
-def _job(law, seed, noise, budget, config, final, out: str) -> list[Row]:
-    rows, table = run_pair(law, seed, noise, budget, config, final)
-    with open(_table_path(out, law, seed, noise), "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(table)
-        writer.writerows(zip(*(map(repr, map(float, column)) for column in table.values())))
-    return rows
+def _job(law, seed, noise, name, budget, config, final) -> list[Row]:
+    return [run_one(name, law, seed, noise, budget, config, final)]
 
 
-def _lost(law, seed, noise, budget, config, final, out, err) -> list[Row]:
-    return [_failed(name, law, seed, noise, budget, err) for name in PIPELINES]
-
-
-def _table_path(out: str, law: str, seed: int, noise: float) -> Path:
-    return Path(out) / "predictions" / f"{law}_noise{noise:g}_seed{seed}.csv"
+def _lost(law, seed, noise, name, budget, config, final, err) -> list[Row]:
+    return [_failed(name, law, seed, noise, budget, err)]
 
 
 # --- report ---
@@ -128,8 +135,11 @@ def _table_path(out: str, law: str, seed: int, noise: float) -> Path:
 def verdict(rows: list[Row], noises=NOISE_LEVELS) -> tuple[str, Interval, Interval]:
     """Powers of ten between the errors, network minus original. Below 0 the network is closer."""
     differences = _differences(rows, _log_error, noises)
+    seeds = len(next(iter(differences.values())))
     interval = paired_interval(differences, np.random.default_rng(0), level=0.95)
     general = general_interval(differences, np.random.default_rng(0))
+    if seeds < FEWEST_SEEDS:
+        return f"no verdict, it needs at least {FEWEST_SEEDS} seeds", interval, general
     if interval[2] < -1e-9:
         return "the network helps", interval, general
     if interval[1] > 1e-9:
@@ -173,8 +183,10 @@ def _show(value: float | None, digits: int = 3) -> str:
 
 def _summary(rows: list[Row], final: bool) -> str:
     out = ["test laws" if final else "development laws: decides nothing", ""]
-    out.append(f"{'medians over all laws':<24}" + "".join(f"{p:>12}" for p in PIPELINES))
-    mine = {p: [r for r in rows if r["pipeline"] == p] for p in PIPELINES}
+    groups = [(n, p) for n in NOISE_LEVELS for p in PIPELINES]
+    mine = {g: [r for r in rows if (r["noise"], r["pipeline"]) == g] for g in groups}
+    out.append(f"{'noise':<26}" + "".join(f"{n:>12g}" for n, _ in groups))
+    out.append(f"{'medians over all laws':<26}" + "".join(f"{p:>12}" for _, p in groups))
     for label, path in (
         ("accuracy %", ("errors", "whole", "accuracy")),
         ("accuracy %, inside data", ("errors", "inside", "accuracy")),
@@ -185,18 +197,18 @@ def _summary(rows: list[Row], final: bool) -> str:
         ("total seconds", ("costs", "total_seconds")),
         ("evaluations", ("costs", "evaluations")),
     ):
-        out.append(f"{label:<24}" + "".join(
-            f"{_show(_middle(mine[p], *path), 6 if label == 'evaluations' else 3):>12}"
-            for p in PIPELINES))
+        out.append(f"{label:<26}" + "".join(
+            f"{_show(_middle(mine[g], *path), 6 if label == 'evaluations' else 3):>12}"
+            for g in groups))
     counts = {
         "exact matches": lambda r: r["exact"],
         "recovered (1% rule)": lambda r: r["recovered"],
-        "no value somewhere": lambda r: r["errors"]["whole"]["invalid_points"] > 0,
+        "no usable value somewhere": lambda r: r["errors"]["whole"]["rmse"] is None,
         "undecided or failed": lambda r: r["undecided"],
     }
     for label, test in counts.items():
-        out.append(f"{label:<24}" + "".join(f"{sum(map(test, mine[p])):>12}" for p in PIPELINES))
-    out.append(f"runs per pipeline: {len(mine['original'])}")
+        out.append(f"{label:<26}" + "".join(f"{sum(map(test, mine[g])):>12}" for g in groups))
+    out.append(f"runs per column: {len(mine[groups[0]])}")
 
     recovery = paired_interval(
         _differences(rows, lambda r: float(r["recovered"]), NOISE_LEVELS),
@@ -226,56 +238,72 @@ def _report(out: str, plan: dict) -> None:
         "# Network-assisted symbolic regression: results", "", "```", summary, "```", "",
         "**Accuracy %** is 100 · max(0, 1 − MAE / output range). A flat line at the mean already "
         "gets about 75%, so read it with MAE and RMSE. **Exact** means the same formula, with "
-        "constants that make no visible difference. **Recovered** allows constants within 1%.",
+        "constants that make no visible difference (1e-6 of the range). The network's own small error "
+        "often exceeds that even on clean data, so compare **Recovered** (constants within 1%).",
         "", f"Errors are medians over {len(plan['seeds'])} seeds. Equations and plots show seed "
         f"{first}, the first one, always. All others are in `log.jsonl` and `predictions/`.",
-        "", "![All laws](plots/all_laws.svg)", "",
+        "", " ".join(f"![All laws, noise {n:g}](plots/all_laws_noise{n:g}.svg)" for n in NOISE_LEVELS),
+        "",
     ]
+    for folder in ("predictions", "plots"):
+        os.makedirs(Path(out) / folder, exist_ok=True)
+    tables = _write_predictions(out, rows)
     for law in plan["laws"]:
-        text += _law_section(out, rows, law, first)
-    _save(out, "all_laws", _overview(rows, plan["laws"]))
+        text += _law_section(out, rows, law, first, tables)
+    for noise in NOISE_LEVELS:
+        _save(out, f"all_laws_noise{noise:g}", _overview(rows, plan["laws"], noise))
     (Path(out) / "report.md").write_text("\n".join(text), encoding="utf-8")
     print(summary)
 
 
-def _law_section(out: str, rows: list[Row], law: str, first: int) -> list[str]:
+def _write_predictions(out: str, rows: list[Row]) -> dict[tuple, dict[str, np.ndarray]]:
+    """One file per law, seed and noise level, always made from the equations in the log."""
+    equations: dict[tuple, dict] = {}
+    for r in rows:
+        equations.setdefault((r["law"], r["noise"], r["seed"]), {})[r["pipeline"]] = r["equation"]
+    tables = {key: predictions(key[0], found) for key, found in equations.items()}
+    for (law, noise, seed), table in tables.items():
+        path = Path(out) / "predictions" / f"{law}_noise{noise:g}_seed{seed}.csv"
+        with open(path, "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(table)
+            writer.writerows(zip(*(column.tolist() for column in table.values())))
+    return tables
+
+
+def _law_section(out: str, rows: list[Row], law: str, first: int, tables: dict) -> list[str]:
     text = [f"## {law}", "", f"True function: `{to_text(LAWS[law].expr)}`", ""]
     for noise in NOISE_LEVELS:
         name = f"{law}_noise{noise:g}"
         text += [f"### Noise {noise:g}", "",
-                 "| Pipeline | MAE | RMSE | Max error | Relative error | Accuracy % | Exact "
-                 "| Recovered | Seconds | Evaluations |", "|---|---|---|---|---|---|---|---|---|---|"]
+                 "| Pipeline | MAE | RMSE | Max error | Relative error | Accuracy % | RMSE inside "
+                 "| RMSE beyond | Exact | Recovered |", "|---|---|---|---|---|---|---|---|---|---|"]
+        costs = ["| Pipeline | Training s | Prediction s | Search s | Total s | Evaluations |",
+                 "|---|---|---|---|---|---|"]
         equations = []
         for p in PIPELINES:
             mine = [r for r in rows if (r["pipeline"], r["law"], r["noise"]) == (p, law, noise)]
             cells = [_show(_middle(mine, "errors", "whole", m))
                      for m in ("mae", "rmse", "max_error", "relative_error", "accuracy")]
-            n = len(mine)
-            cells += [f"{sum(r['exact'] for r in mine)}/{n}", f"{sum(r['recovered'] for r in mine)}/{n}",
-                      _show(_middle(mine, "costs", "total_seconds")),
-                      _show(_middle(mine, "costs", "evaluations"), 6)]
+            cells += [_show(_middle(mine, "errors", part, "rmse")) for part in ("inside", "beyond")]
+            cells += [f"{sum(r[k] for r in mine)}/{len(mine)}" for k in ("exact", "recovered")]
+            spent = [_show(_middle(mine, "costs", f"{k}_seconds"))
+                     for k in ("training", "prediction", "search", "total")]
+            spent.append(_show(_middle(mine, "costs", "evaluations"), 6))
+            costs.append(f"| {p} | " + " | ".join(spent) + " |")
             text.append(f"| {p} | " + " | ".join(cells) + " |")
             shown = next(r for r in mine if r["seed"] == first)
             equations.append(f"- {p}: `{shown['expression'] or 'none'}`")
-        text += ["", *equations, "",
+        text += ["", *costs, "", *equations, "",
                  f"![Functions](plots/{name}_functions.svg)", f"![Errors](plots/{name}_errors.svg)", ""]
-        _law_plots(out, law, noise, first, name)
+        _law_plots(out, tables[law, noise, first], f"{law}, noise {noise:g}, seed {first}", name)
     return text
 
 
-def _law_plots(out: str, law: str, noise: float, seed: int, name: str) -> None:
-    path = _table_path(out, law, seed, noise)
-    if path.exists():
-        with open(path) as f:
-            head, *body = csv.reader(f)
-        t = dict(zip(head, np.array(body, dtype=float).T))
-    else:  # the process died before it could save anything
-        t = {"x": points(), "truth": evaluate(LAWS[law].expr, points())} | {
-            k: np.full(len(points()), np.nan)
-            for k in (*PIPELINES, *(f"error_{p}" for p in PIPELINES))}
+def _law_plots(out: str, t: dict[str, np.ndarray], title: str, name: str) -> None:
     low, high = t["truth"].min(), t["truth"].max()
     around = (low - 0.5 * (high - low), high + 0.5 * (high - low))  # an equation may explode
-    title, mark = f"{law}, noise {noise:g}, seed {seed}", (X_HIGH, "end of the data")
+    mark = (X_HIGH, "end of the data")
     colors = dict(zip(PIPELINES, (plots.ORIGINAL, plots.NETWORK)))
     _save(out, f"{name}_functions", plots.lines(
         title, t["x"], [("true function", t["truth"], plots.TRUTH, 7),
@@ -287,7 +315,9 @@ def _law_plots(out: str, law: str, noise: float, seed: int, name: str) -> None:
         log=True, mark=mark))
 
 
-def _overview(rows: list[Row], laws: list[str]) -> str:
+def _overview(rows: list[Row], laws: list[str], noise: float) -> str:
+    rows = [r for r in rows if r["noise"] == noise]
+
     def series(field: str):
         return [
             (p, [_middle([r for r in rows if r["pipeline"] == p and r["law"] == law],
@@ -295,7 +325,7 @@ def _overview(rows: list[Row], laws: list[str]) -> str:
             for p, color in zip(PIPELINES, (plots.ORIGINAL, plots.NETWORK))
         ]
 
-    return plots.dots("Median error per law, all seeds and noise levels", laws,
+    return plots.dots(f"Median error per law over all seeds, noise {noise:g}", laws,
                       [("MAE", series("mae")), ("RMSE", series("rmse"))])
 
 
@@ -304,7 +334,8 @@ def _save(out: str, name: str, svg: str) -> None:
 
 
 def _keys(plan: dict) -> list[list]:
-    return [list(k) for k in product(plan["laws"], plan["seeds"], plan["noise"])]
+    return [list(k) for k in product(
+        plan["laws"], plan["seeds"], plan["noise"], PIPELINES)]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -344,12 +375,11 @@ def main(argv: list[str] | None = None) -> int:
             "seeds": list(dict.fromkeys(args.seeds)), "noise": list(NOISE_LEVELS),
             "budget": args.budget, "network": asdict(config), "final": args.final,
         }
-        for folder in ("predictions", "plots"):
-            os.makedirs(Path(args.out) / folder, exist_ok=True)
+        os.makedirs(args.out, exist_ok=True)
         runlog.start(log, plan)
     except ValueError as err:
         parser.error(str(err))
-    jobs = [(key, (*key, args.budget, config, args.final, args.out)) for key in _keys(plan)]
+    jobs = [(key, (*key, args.budget, config, args.final)) for key in _keys(plan)]
     runlog.run(jobs, _job, _lost, args.jobs, log)
     _report(args.out, plan)
     return 0

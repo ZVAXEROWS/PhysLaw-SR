@@ -54,13 +54,13 @@ Evenly spaced centers over [0.5, 7.5], fixed. Data comes from [0.5, 5]; the rest
 | Exact match | Same formula after SymPy simplification, and nowhere further from the true function than 1e-6 of its range |
 | Recovered | The rule of this project: same formula, constants within 1% |
 
-**Accuracy % is only a reading aid.** A flat line at the mean already gets about 75%, and one large extrapolation error can bring it to 0. It is never shown without MAE and RMSE. Exact match and recovery are separate columns: fitted constants on noisy data are almost never exact.
+**Accuracy % is only a reading aid.** A flat line at the mean already gets about 75%, and one large extrapolation error can bring it to 0. It is never shown without MAE and RMSE. Exact match and recovery are separate columns: fitted constants on noisy data are almost never exact. For `network` an exact match is rare even on clean data, because the constants are fitted to its predictions. Recovery is the fair comparison.
 
 An equation without a finite value at some point gets no error number, counts as the worst result, and is counted in the report.
 
 **Costs, separately:** training time, prediction time, search time, total, evaluations.
 
-**Verdict, fixed now:** `log10(RMSE network / RMSE original)` per law and seed, averaged over noise levels, 95% paired interval over seeds, and a second one with laws resampled too. Below 0 means the network helps. Errors are first divided by the output range and limited to 1e-6 to 1e3 of it, so that meaningless digits or one exploding equation cannot decide the result. Recovery difference is second. No verdict from single examples.
+**Verdict, fixed now:** `log10(RMSE network / RMSE original)` per law and seed, averaged over noise levels, 95% paired interval over seeds, and a second one with laws resampled too. Below 0 means the network helps. Errors are first divided by the output range and limited to 1e-6 to 1e3 of it, so that meaningless digits or one exploding equation cannot decide the result. Recovery difference is second. No verdict from single examples, and none with fewer than 5 seeds.
 
 ## Running it, later
 
@@ -68,19 +68,23 @@ An equation without a finite value at some point gets no error number, counts as
 uv run python -m physlaw.network_experiment run --seeds SEEDS --jobs 4 --out results/network
 ```
 
-Fix the seeds here before the first run (free: 7200 and up). The folder then holds:
+Fix the seeds here before the first run (free: 7200 and up). Development laws run by default. `--final` uses the ten test laws: only after the phase 4 final test, once, and the report must say that they were used before. The folder then holds:
 
 | File | Contents |
 |---|---|
 | `report.md` | For every law: the three functions, all measures, costs and plots. Then the verdict |
-| `log.jsonl` | The plan, then every run with its equations, errors and costs |
-| `predictions/` | One CSV per run: x, the three outputs and both errors at the 1,000 points |
+| `log.jsonl` | The plan, then every run with its equation in full precision (`equation`), errors and costs |
+| `predictions/` | One CSV per law, seed and noise level: x, the three outputs and both errors at the 1,000 points. Always made again from the log |
 | `plots/` | Functions and errors per law and noise level, and MAE and RMSE of all laws |
 
 - An interrupted run continues with the same command. `report --out FOLDER` writes the report again.
 - Plots always show the first seed, so no example is chosen by its result.
 - `--hidden`, `--starts` and `--steps` change the network. Choose them on development laws only.
 - 100,000 evaluations take about 20 times longer than the rehearsal with 5,000, which took 17 seconds for 40 pairs with 8 processes.
+
+## Review
+
+One fresh review: no critical finding, 4 important, 6 minor, all fixed. The important ones: a dead process also lost the result of the other pipeline, saved equations were rounded, one seed could give a verdict, and an exploding equation could distort the error plot.
 
 ## Not included
 

@@ -32,3 +32,22 @@ def test_nothing_to_draw_is_still_a_valid_picture():
     ET.fromstring(plots.lines("t", x, [("s", np.zeros(5), "#123456", 2)], "y", log=True))
     ET.fromstring(plots.dots("t", ["a"], [("MAE", [("one", [None], "#111111")])]))
     ET.fromstring(plots.dots("t", ["a"], [("MAE", [("one", [0.0], "#111111")])]))
+
+
+def test_a_small_error_keeps_its_place_next_to_an_exploding_one():
+    x = np.linspace(0, 1, 5)
+    series = [("good", np.full(5, 0.1), "#111111", 2), ("bad", np.full(5, 1e20), "#222222", 2)]
+    svg = plots.lines("t", x, series, "e", log=True)
+    good, bad = (float(re.search(rf'M[\d.]+,([\d.]+)[^"]*" fill="none" stroke="{c}"', svg)[1])
+                 for c in ("#111111", "#222222"))
+    tick = {t: float(y) for y, t in re.findall(r'y="([\d.]+)"[^>]*>(?:≤)?1e(-?\d+)<', svg)}
+    (t1, y1), (t2, y2) = list(tick.items())[:2]
+    per = (y2 - 4 - (y1 - 4)) / (int(t2) - int(t1))
+    assert abs((good - (y1 - 4)) / per - (-1 - int(t1))) < 0.05
+    assert abs((bad - (y1 - 4)) / per - (20 - int(t1))) < 0.05
+
+
+def test_values_below_the_axis_are_marked():
+    x = np.linspace(0, 1, 5)
+    svg = plots.lines("t", x, [("s", np.array([0, 1e-15, 1, 1, 1]), "#111111", 2)], "e", log=True)
+    assert "≤1e-12" in svg

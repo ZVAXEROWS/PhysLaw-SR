@@ -80,7 +80,7 @@ In this order:
 
 After step 1 the test laws are no longer unseen. Every later step must choose its settings on development laws only, and its report must say which use of the test laws it is.
 
-Nothing here is approved as a benchmark yet. Before the first one, fix seeds, laws, `--answers` and `--jobs` in this file. Free seeds: 6300 to 6307 (pilot), 6400 and up for tuning, 7100 and up for phase 5. Without `--final`, only development laws run.
+Nothing here is approved as a benchmark yet. Before the first one, fix seeds, laws, `--answers` and `--jobs` in this file. Free seeds: 6300 to 6307 (pilot), 6400 and up for tuning, 7100 to 7199 for phase 5. Without `--final`, only development laws run.
 
 Time with the local model on this computer, without thinking: about 100 s per editor question, so about 3 minutes per run with two questions, one at a time. A formula answer for `llmsr` takes 1 to 6 s, so 100 answers take 3 to 10 minutes. For `pysr_time`, keep `--jobs` at or below the number of fast cores, so that runs do not slow each other down.
 

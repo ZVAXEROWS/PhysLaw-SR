@@ -8,11 +8,16 @@ import pytest
 
 from physlaw import network_experiment as ne
 from physlaw import phase4
-from physlaw.expr import evaluate
+from physlaw.expr import X, const, evaluate, node
 from physlaw.function_error import points
 from physlaw.network import NetworkConfig
-from physlaw.network_experiment import generated, main, run_pair
+from physlaw.network_experiment import PIPELINES, generated, main, predictions, run_one
 from physlaw.tasks import BALANCED_DEV, BALANCED_TEST, LAWS, make_data
+
+def run_pair(*args):
+    rows = [run_one(p, *args) for p in PIPELINES]
+    return rows, predictions(args[0], {r["pipeline"]: r["equation"] for r in rows})
+
 
 FAST = NetworkConfig(starts=1, max_steps=50)
 SMALL = ["run", "--seeds", "1", "2", "--budget", "300", "--jobs", "4", "--starts", "1", "--steps", "30"]
@@ -82,6 +87,7 @@ def test_command_saves_everything_and_can_be_reported_again(tmp_path, capsys):
     assert "development laws: decides nothing" in printed and "VERDICT" in printed
     files = sorted(os.listdir(out / "predictions"))
     assert len(files) == 10 * 2 * 2
+    assert "no verdict" in printed.split("VERDICT")[1]
     with open(out / "predictions" / files[0]) as f:
         table = list(csv.DictReader(f))
     assert len(table) == 1000 and set(table[0]) == {
@@ -94,7 +100,9 @@ def test_command_saves_everything_and_can_be_reported_again(tmp_path, capsys):
             assert (out / "plots" / f"{law}_noise{noise}_errors.svg").exists()
     for name in os.listdir(out / "plots"):
         ET.parse(out / "plots" / name)
-    assert (out / "plots" / "all_laws.svg").exists()
+    assert all((out / "plots" / f"all_laws_noise{n}.svg").exists() for n in ("0", "0.01"))
+    for column in ("Training", "Prediction", "Search", "RMSE inside", "RMSE beyond"):
+        assert column in report
     assert "Accuracy" in report and "RMSE" in report and "Exact" in report
     assert main(["report", "--out", str(out)]) == 0
     assert capsys.readouterr().out == printed
@@ -112,11 +120,11 @@ def test_an_unfinished_run_continues_and_gives_no_report(tmp_path, capsys):
         main([*SMALL, "--hidden", "8", "--out", str(out)])
 
 
-def fake(ratio, law_count=10, invalid=()):
+def fake(ratio, law_count=10, invalid=(), seeds=5):
     """Rows where the network's error is `ratio` times that of the original."""
     rows = []
     for law in list(BALANCED_DEV)[:law_count]:
-        for seed in range(4):
+        for seed in range(seeds):
             for noise in (0.0, 0.01):
                 for name, rmse in (("original", 0.1), ("network", 0.1 * ratio * (1 + seed / 50))):
                     whole = {"rmse": None if (law, name) in invalid else rmse}
@@ -128,7 +136,12 @@ def fake(ratio, law_count=10, invalid=()):
 def test_verdict_directions():
     assert ne.verdict(fake(0.1))[0] == "the network helps"
     assert ne.verdict(fake(10))[0] == "the network hurts"
-    assert ne.verdict(fake(0.97))[0] == "inconclusive"
+    assert ne.verdict(fake(0.96))[0] == "inconclusive"  # 0.96 to 1.04 over the seeds
+
+
+def test_few_seeds_give_no_verdict():
+    for seeds in (1, 4):
+        assert ne.verdict(fake(0.1, seeds=seeds))[0].startswith("no verdict")
 
 
 def test_a_missing_value_counts_as_the_worst_result():
@@ -146,3 +159,41 @@ def test_a_broken_pipeline_is_recorded_and_leaves_the_other(monkeypatch):
     assert a["failed"] is None and b["failed"] == "RuntimeError" and b["errors"]["whole"]["mae"] is None
     assert np.isnan(table["network"]).all()
     json.dumps([a, b], allow_nan=False)
+
+
+def test_a_saved_equation_reproduces_its_errors_exactly():
+    for law, seed in (("exp_line", 9910), ("pow_decay", 9911), ("poly_quartic", 9900)):
+        row = run_one("original", law, seed, 0.0, 3000, FAST)
+        assert ne.measure(ne.read(row["equation"]), LAWS[law].expr) == row["errors"]
+
+
+def test_negative_bases_and_extreme_constants_survive_saving():
+    e = node("add", node("pow", const(-2.5), X), node("mul", const(-1.2345678901234567e-19), X))
+    assert ne.read(ne.write(e)) == e
+
+
+def test_a_dead_process_costs_only_its_own_pipeline(tmp_path, monkeypatch):
+    real = ne.generated
+    first = make_data(LAWS["exp_line"], np.random.default_rng([1, 0]), 0.0).train.y[0]
+
+    def dies(data, *args):
+        if data.train.y[0] == first:
+            os._exit(1)
+        return real(data, *args)
+
+    monkeypatch.setattr(ne, "generated", dies)
+    assert main([*SMALL, "--out", str(tmp_path)]) == 0
+    lines = (tmp_path / "log.jsonl").read_text().splitlines()[1:]
+    rows = [r for line in lines for r in json.loads(line)["rows"]]
+    assert len(rows) == 80
+    assert [(r["law"], r["pipeline"]) for r in rows if r["failed"]] == [("exp_line", "network")]
+
+
+def test_lost_or_damaged_prediction_files_are_written_again(tmp_path):
+    main([*SMALL, "--out", str(tmp_path)])
+    a, b = sorted((tmp_path / "predictions").iterdir())[:2]
+    before = a.read_text(), b.read_text()
+    a.unlink()
+    b.write_text(before[1][:5000])
+    assert main(["report", "--out", str(tmp_path)]) == 0
+    assert (a.read_text(), b.read_text()) == before
