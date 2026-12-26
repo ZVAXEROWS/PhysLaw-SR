@@ -68,7 +68,9 @@ An equation without a finite value at some point gets no error number, counts as
 uv run python -m physlaw.network_experiment run --seeds SEEDS --jobs 4 --out results/network
 ```
 
-Fix the seeds here before the first run (free: 7200 and up). Development laws run by default. `--final` uses the ten test laws: only after the phase 4 final test, once, and the report must say that they were used before. The folder then holds:
+**Fixed before the first run:** seeds 7200 to 7204, development laws, budget 100,000, the default network, 8 processes. No seeds are added after the result.
+
+Development laws run by default. `--final` uses the ten test laws: only after the phase 4 final test, once, and the report must say that they were used before. The folder then holds:
 
 | File | Contents |
 |---|---|

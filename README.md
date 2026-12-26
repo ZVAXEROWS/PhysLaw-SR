@@ -77,6 +77,23 @@ The LLM test was planned with a paid service and cancelled because this project 
 
 Every prediction counts as one evaluation, including those used to fit constants, so methods are compared at equal cost.
 
+## To do
+
+Running now, in this order:
+
+- [ ] Final test of phase 4: do scores, or scores plus the rule, beat an equal split?
+- [ ] Neural network experiment on the development laws, 5 seeds
+- [ ] Pilot: does the free local model name the right hypothesis more often than chance?
+
+After that:
+
+- [ ] Tune the budget advice of the LLM and compare it with the other methods. Only if the pilot passes
+- [ ] Formula edits: none, random, or chosen by the LLM
+- [ ] Comparison with the small LLM-SR
+- [ ] Install PySR and compare with it at equal evaluations and at equal time
+- [ ] A plain smoothing control. Only if the neural network wins
+- [ ] Derivative matching: plan it as its own experiment
+
 ## Limits
 
 - One input variable, and synthetic data from known formulas. No real measurements yet.

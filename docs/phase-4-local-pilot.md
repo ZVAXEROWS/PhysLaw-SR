@@ -184,7 +184,7 @@ A FAIL says little about larger models. The pilot also misses weak signals often
   `llama-server -m models/Qwen3.5-4B-Q4_K_M.gguf --offline --host 127.0.0.1 --port 8080 -c 8192 -np 1 -ngl 0 -t THREADS`
 
 - [x] Run the trial, choose the setting by the table, record it here, commit.
-- [x] **Stop. Report the expected time to the user.** The user skipped the pilot, so the steps below were not done.
+- [x] **Stop. Report the expected time to the user.** The user first skipped the pilot and later approved it, with the settings above unchanged. It runs after the final test, so its result cannot change that test.
 - [ ] Recalculate the verdict separately from the log, record it here pass or fail, commit, stop the server.
 - [ ] **Stop. Report to the user.**
 

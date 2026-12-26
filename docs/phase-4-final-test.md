@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. The run is postponed by the user and has not started.** The test laws were screened in stage A, with an equal split and with the right family favored. Softmax and Rule never ran on them.
+Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. The user has approved the run.** The test laws were screened in stage A, with an equal split and with the right family favored. Softmax and Rule never ran on them.
 
 **Goal:** Find out whether splitting the budget by scores, or by scores plus a fixed rule, recovers more laws than an equal split.
 
@@ -145,7 +145,7 @@ Until then, the search, the arms, the settings and the rules above must not chan
 ### Task 2: Review and run
 
 - [x] One fresh review of the report and this plan, because the test laws can be used only once. Fix what matters, commit. (Nothing critical, two important gaps in the rules above, four minor points; all fixed. No test law was run in the review.)
-- [ ] **Stop. Ask the user to approve the run.**
+- [x] **Stop. Ask the user to approve the run.** Approved. The code gained the optional editor and the local model since the review. The four arms gave byte-identical output before and after, on development laws.
 - [ ] Run it once with a clean, committed tree, and record the commit here.
 - [ ] Recalculate both verdicts from the log with separate code.
 - [ ] Record the result here, whatever it is, update the design and the study guide, commit.
