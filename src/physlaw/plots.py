@@ -59,8 +59,8 @@ def lines(
 def dots(
     title: str, rows: list[str], panels: list[tuple[str, list[tuple[str, list[float | None], str]]]]
 ) -> str:
-    """One row per name, one panel per measure, values on a log axis. No value: not shown."""
-    step, name_width, panel = 28, 160, 290
+    """One row per name, one panel per measure, values on a log axis."""
+    step, name_width, panel = 32, 160, 300
     width = name_width + len(panels) * panel + RIGHT
     height = TOP + 24 + step * len(rows) + BOTTOM
     known = [v for _, series in panels for _, values, _ in series for v in values if v]
@@ -72,19 +72,22 @@ def dots(
         out.append(_text(16, TOP + 24 + step * (i + 0.5) + 4, row, INK, 12))
     for p, (label, series) in enumerate(panels):
         left = name_width + p * panel
-        to_x = _scale(low, high, left, left + panel - 30)
+        to_x = _scale(low, high, left, left + panel - 50)
         out.append(_text(left, TOP + 10, label, INK, 12, weight=600))
         for t in range(low, high + 1, max(1, (high - low) // 4)):
             out.append(f'<line x1="{to_x(t):.1f}" y1="{TOP + 24}" x2="{to_x(t):.1f}" '
                        f'y2="{bottom}" stroke="{GRID}"/>')
             out.append(_text(to_x(t), bottom + 18, f"1e{t}", MUTED, 12, "middle"))
-        for name, values, color in series:
+        for s, (name, values, color) in enumerate(series):
+            shift = 9 * (s - (len(series) - 1) / 2)  # equal values must not hide each other
             for i, v in enumerate(values):
+                y = TOP + 24 + step * (i + 0.5) + shift
                 if v is None:
+                    out.append(_text(left, y + 4, f"{name}: no value", MUTED, 10))
                     continue
                 at = to_x(math.log10(max(v, 10.0**low)))
                 out.append(
-                    f'<circle cx="{at:.1f}" cy="{TOP + 24 + step * (i + 0.5):.1f}" r="5" '
+                    f'<circle cx="{at:.1f}" cy="{y:.1f}" r="5" '
                     f'fill="{color}" stroke="{SURFACE}" stroke-width="2">'
                     f"<title>{escape(f'{rows[i]}, {name}: {label} {v:.3g}')}</title></circle>")
     out += _legend([(name, color) for name, _, color in panels[0][1]], 46)

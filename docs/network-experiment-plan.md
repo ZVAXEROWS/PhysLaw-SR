@@ -1,6 +1,6 @@
 # Experiment: Network-Assisted Symbolic Regression
 
-Status: **proposal, nothing built, no benchmark has run.** Separate from phases 1 to 5. The existing search and all recorded results stay unchanged.
+Status: **built and tested, no benchmark has run.** Separate from phases 1 to 5. The existing search and all recorded results stay unchanged.
 
 **Question:** does a neural network between the data and the search give equations that behave closer to the true function than searching the raw data?
 
@@ -32,6 +32,7 @@ Experiment A (branch `experiment-a-network`) recovered 33 of 75 laws with a netw
 | `function_error.py` (new) | The 1,000 points, error measures, exact match |
 | `plots.py` (new) | Plots as SVG files, without a new package |
 | `network_experiment.py` (new) | Runs both pipelines, saves everything, prints the report |
+| `runlog.py` (new) | A log that can be continued after an interruption, shared with phase 5 |
 | `phase4.make_portfolio`, `tasks.make_data`, `recovery.py`, `phase2` intervals | Reused, not changed |
 
 ## Protocol
@@ -50,16 +51,36 @@ Evenly spaced centers over [0.5, 7.5], fixed. Data comes from [0.5, 5]; the rest
 | MAE, RMSE, maximum error | Against the true function |
 | Relative error | Only where the true value is above 1% of the output range; the number of points used is reported |
 | Accuracy % | `100 · max(0, 1 − MAE / range)`, range = highest − lowest true value |
-| Exact match | Same formula after SymPy simplification, constants equal to 6 digits. Shown as 100% exact |
+| Exact match | Same formula after SymPy simplification, and nowhere further from the true function than 1e-6 of its range |
 | Recovered | The rule of this project: same formula, constants within 1% |
 
 **Accuracy % is only a reading aid.** A flat line at the mean already gets about 75%, and one large extrapolation error can bring it to 0. It is never shown without MAE and RMSE. Exact match and recovery are separate columns: fitted constants on noisy data are almost never exact.
 
-An equation without a finite value at some point gets no error number, counts as the worst result, and is listed.
+An equation without a finite value at some point gets no error number, counts as the worst result, and is counted in the report.
 
 **Costs, separately:** training time, prediction time, search time, total, evaluations.
 
-**Verdict, fixed now:** `log10(RMSE network / RMSE original)` per law and seed, averaged over noise levels, 95% paired interval over seeds, and a second one with laws resampled too. Below 0 means the network helps. Recovery difference is second. No verdict from single examples.
+**Verdict, fixed now:** `log10(RMSE network / RMSE original)` per law and seed, averaged over noise levels, 95% paired interval over seeds, and a second one with laws resampled too. Below 0 means the network helps. Errors are first divided by the output range and limited to 1e-6 to 1e3 of it, so that meaningless digits or one exploding equation cannot decide the result. Recovery difference is second. No verdict from single examples.
+
+## Running it, later
+
+```bash
+uv run python -m physlaw.network_experiment run --seeds SEEDS --jobs 4 --out results/network
+```
+
+Fix the seeds here before the first run (free: 7200 and up). The folder then holds:
+
+| File | Contents |
+|---|---|
+| `report.md` | For every law: the three functions, all measures, costs and plots. Then the verdict |
+| `log.jsonl` | The plan, then every run with its equations, errors and costs |
+| `predictions/` | One CSV per run: x, the three outputs and both errors at the 1,000 points |
+| `plots/` | Functions and errors per law and noise level, and MAE and RMSE of all laws |
+
+- An interrupted run continues with the same command. `report --out FOLDER` writes the report again.
+- Plots always show the first seed, so no example is chosen by its result.
+- `--hidden`, `--starts` and `--steps` change the network. Choose them on development laws only.
+- 100,000 evaluations take about 20 times longer than the rehearsal with 5,000, which took 17 seconds for 40 pairs with 8 processes.
 
 ## Not included
 

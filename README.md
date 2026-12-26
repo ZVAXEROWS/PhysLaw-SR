@@ -56,6 +56,7 @@ Each test has its pass rule and seeds fixed before it runs. Failed tests stay on
 | Does an LLM name the right hypothesis more often than chance? | – | Not run |
 | Do edits chosen by an LLM beat no edits, and random edits? | – | Not run |
 | Comparison with PySR and a small LLM-SR | – | Not run |
+| Does a neural network between the data and the search give equations closer to the true function? | – | Not run |
 
 What the tests taught so far:
 
@@ -109,6 +110,7 @@ uv run python -m physlaw.phase4 final --seeds 1 2 --budget 5000 --jobs 4 --log t
 | `src/physlaw/advice.py`, `llm.py`, `local.py` | Advice: the fixed rule, and clients for an LLM |
 | `src/physlaw/recovery.py` | The check for the true law |
 | `src/physlaw/editor.py`, `baselines.py` | Small formula edits, PySR and a small LLM-SR |
+| `src/physlaw/network.py`, `function_error.py`, `network_experiment.py` | The network experiment and its 1,000-point comparison |
 | `src/physlaw/phase4.py`, `phase5.py` | The experiments that are ready to run |
 | `results/` | Output of the tests from phase 2 on, including failed ones |
 
@@ -117,5 +119,6 @@ uv run python -m physlaw.phase4 final --seeds 1 2 --budget 5000 --jobs 4 --log t
 - [Study guide](docs/study-guide.md): the concepts and a map of the code. Start here
 - [Design](docs/physlaw-sr-design.md): the architecture and the rules for each phase
 - [Final test](docs/phase-4-final-test.md): what will run next, with its rules fixed in advance
+- [Network experiment](docs/network-experiment-plan.md): search the raw data, or the predictions of a neural network
 - [Phase 5](docs/phase-5-plan.md): the editor, the comparison, and what to measure in which order
 - Results in detail: [phase 2](docs/phase-2-plan.md#gate-result-fail), [harder laws](docs/phase-2-hard-laws-test.md#result-fail), [phase 3](docs/phase-3-plan.md#gate-result-fail), [own operators](docs/phase-3-own-operators-test.md#result-pass), [balanced laws](docs/phase-4-plan.md#gate-a-result-pass), [tuning](docs/phase-4-plan.md#tuning-result), [local model trial](docs/phase-4-local-pilot.md#trial-result)
