@@ -118,12 +118,16 @@ class LLMConfig:
         return self.request(e, 0, 0)
 
 
-def question(e: Evidence) -> str:
+def evidence_values(e: Evidence) -> dict:
     residuals = {}
     for r in e.residuals:
         values = asdict(r)
         residuals[values.pop("family")] = None if r.averages is None else values
-    return FIELDS + json.dumps({"shape": e.shape, "residuals": residuals}, allow_nan=False)
+    return {"shape": e.shape, "residuals": residuals}
+
+
+def question(e: Evidence) -> str:
+    return FIELDS + json.dumps(evidence_values(e), allow_nan=False)
 
 
 def accuracy(advice: Sequence[float], correct: int) -> float:
@@ -164,22 +168,23 @@ def _may_pass(err: Exception) -> bool:
     return busy or _never_connected(err)
 
 
-def _problem(reply) -> tuple[str | None, list[float] | None, str]:
-    """What is wrong with a reply (None: nothing), the advice, and the text."""
+def _parsed(reply) -> tuple[str | None, object, str]:
+    """What is wrong with a reply (None: nothing), the JSON value in it, and the text."""
     texts = [b.text for b in reply.content or [] if b.type == "text"]
     text = texts[-1] if texts else ""
     if reply.stop_reason != "end_turn":
         return f"stopped: {reply.stop_reason}", None, text
     try:
-        answer = json.loads(text)
-    except ValueError:
+        return None, json.loads(text), text
+    except (ValueError, RecursionError):
         return "not JSON", None, text
+
+
+def by_family(answer: object) -> list[dict] | None:
+    """The object of each family, in order. None when the families are wrong."""
     if not isinstance(answer, dict) or set(answer) != set(FAMILIES):
-        return "wrong families", None, text
-    advice = [v.get("advice") if isinstance(v, dict) else None for v in map(answer.get, FAMILIES)]
-    if not all(type(a) in (int, float) and -1 <= a <= 1 for a in advice):
-        return "advice is not a number from -1 to 1", None, text
-    return None, advice, text
+        return None
+    return [v if isinstance(v, dict) else {} for v in map(answer.get, FAMILIES)]
 
 
 class Advisor:
@@ -196,25 +201,48 @@ class Advisor:
         self._cap = cap_usd
         self._client = client
         self._offset = 0  # how far the record has been read
-        self._answers: dict[str, list[list[float] | None]] = defaultdict(list)
+        self._answers: dict[str, list[list | None]] = defaultdict(list)
+        self._tokens: dict[str, list[int]] = {}
         self._costs: dict[str, float] = {}  # per call; the maximum while its cost is unknown
 
     def __call__(self, e: Evidence) -> np.ndarray:
         return self.ask(e)
 
+    def _check(self, answer: object) -> tuple[str | None, list | None]:
+        """What is wrong with an answer (None: nothing), and what to keep of it."""
+        opinions = by_family(answer)
+        if opinions is None:
+            return "wrong families", None
+        advice = [o.get("advice") for o in opinions]
+        if not all(type(a) in (int, float) and -1 <= a <= 1 for a in advice):
+            return "advice is not a number from -1 to 1", None
+        return None, advice
+
+    def _result(self, advice: list | None) -> np.ndarray:
+        """None: every try was a bad answer."""
+        return np.zeros(len(FAMILIES)) if advice is None else np.array(advice, dtype=float)
+
     def ask(self, e: Evidence, repeat: int = 0) -> np.ndarray:
         """A repeat above 0 asks the same question again, to see how stable the answer is."""
-        identity = json.dumps([self.config.identity(e), repeat], sort_keys=True)
-        key = hashlib.sha256(identity.encode()).hexdigest()
+        key = self._key(e, repeat)
         with self._only_one(key):
             while True:
                 with self._open_record():
                     known = self._answers.get(key, [])
                     if known and known[-1] is not None:
-                        return np.array(known[-1], dtype=float)
+                        return self._result(known[-1])
                 if len(known) >= TRIES:
-                    return np.zeros(len(FAMILIES))
+                    return self._result(None)
                 self._send_when_free(key, repeat, self.config.request(e, repeat, len(known)))
+
+    def tokens(self, e: Evidence, repeat: int = 0) -> tuple[int, int]:
+        """Input and output tokens of every try at this question, also from an earlier run."""
+        with self._open_record():
+            return tuple(self._tokens.get(self._key(e, repeat), (0, 0)))
+
+    def _key(self, e: Evidence, repeat: int) -> str:
+        identity = json.dumps([self.config.identity(e), repeat], sort_keys=True)
+        return hashlib.sha256(identity.encode()).hexdigest()
 
     def spent(self) -> float:
         """Dollars over the whole record. A call with an unknown cost counts at its maximum."""
@@ -222,7 +250,7 @@ class Advisor:
             return sum(self._costs.values())
 
     def failed(self) -> int:
-        """Questions that ended in zeros because every try was a bad answer."""
+        """Questions that ended without a result because every try was a bad answer."""
         with self._open_record():
             return sum(len(a) >= TRIES and a[-1] is None for a in self._answers.values())
 
@@ -266,7 +294,10 @@ class Advisor:
                     })
             raise
         seconds = time.monotonic() - began
-        problem, advice, text = _problem(reply)
+        problem, answer, text = _parsed(reply)
+        advice = None
+        if problem is None:
+            problem, advice = self._check(answer)
         used = reply.usage
         tokens = (used.input_tokens, used.output_tokens) if used else (None, None)
         with self._open_record() as f:
@@ -313,6 +344,9 @@ class Advisor:
         self._costs[row["call"]] = row["cost"]
         if row["kind"] == "answer":
             self._answers[row["key"]].append(row["advice"])
+            used = self._tokens.setdefault(row["key"], [0, 0])
+            used[0] += row.get("input_tokens") or 0
+            used[1] += row.get("output_tokens") or 0
 
     def _write(self, f: BinaryIO, row: dict) -> None:
         f.write(json.dumps(row, allow_nan=False).encode() + b"\n")

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot is cancelled: this is a self-experiment and nothing will be paid. Stage D as planned needs paid calls, so it is cancelled too. A free pilot with a local model was built and then skipped. No LLM gave advice on any pilot question. The final test without an LLM is planned in [phase-4-final-test.md](phase-4-final-test.md).**
+Status: **stages A and B done: balance gate PASS, rule frozen, Softmax and Rule tuned. The stage C client is built, reviewed and fixed. The paid pilot is cancelled: this is a self-experiment and nothing will be paid. Stage D as planned needs paid calls, so it is cancelled too. A free pilot with a local model was built and then skipped. No LLM gave advice on any pilot question. The LLM arms can now run with the local model ([phase-5-plan.md](phase-5-plan.md), part 1), but they are not tuned and have not run. The final test without an LLM is planned in [phase-4-final-test.md](phase-4-final-test.md).**
 
 **Goal:** Find out whether LLM advice splits the budget between hypotheses better than a formula does.
 

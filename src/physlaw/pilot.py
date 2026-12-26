@@ -19,16 +19,21 @@ from physlaw.advice import Evidence, Residuals, rule_advice
 from physlaw.allocator import z_scores
 from physlaw.families import FAMILIES
 from physlaw.llm import Advisor, accuracy, question
-from physlaw.local import LocalClient, LocalConfig, WrongServer, check_server
+from physlaw.local import (
+    MODEL,
+    MODEL_SHA256,
+    TIMEOUT,
+    LocalClient,
+    LocalConfig,
+    WrongServer,
+    check_server,
+)
 from physlaw.phase2 import Interval, general_interval, paired_interval
 from physlaw.phase3 import NOISE_LEVELS, above_zero
 from physlaw.portfolio import Portfolio
 from physlaw.tasks import BALANCED_DEV, BALANCED_TEST, LAWS, make_data
 
 CHANCE = 1 / len(FAMILIES)
-MODEL = "models/Qwen3.5-4B-Q4_K_M.gguf"
-MODEL_SHA256 = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
-TIMEOUT = 1800  # seconds for one answer
 
 # The trial before the pilot: time and format only.
 TRIAL_LAWS = ("exp_line", "pow_decay", "log_square", "poly_cubic", "logistic_peak")

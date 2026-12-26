@@ -7,10 +7,11 @@ import numpy as np
 
 from physlaw.advice import Evidence, gather
 from physlaw.allocator import split
-from physlaw.expr import ARITY
+from physlaw.editor import Edit, Editor, EditRequest, apply, menu
+from physlaw.expr import ARITY, skeleton
 from physlaw.families import FAMILIES, FamilyPopulation, family_operators, in_family
 from physlaw.fitness import BudgetExhausted, Counter
-from physlaw.population import Individual, SearchConfig
+from physlaw.population import MAX_INSERTED, Individual, SearchConfig
 from physlaw.tasks import Data
 
 # Best validation fitness per family in (None: no valid formula yet), weights out.
@@ -36,6 +37,19 @@ class AdvisedRound(RoundLog):
     evidence: Evidence | None  # what the advisor saw; None when it was not asked
 
 
+@dataclass(frozen=True)
+class EditLog:
+    round: int
+    family: str
+    formula: str | None  # before the edit, without its constants
+    kind: str | None
+    node: int | None
+    choice: str | None
+    added: int
+    outcome: str  # entered, too weak, not valid, invalid (edit refused), none, no budget
+    evaluations: int
+
+
 class Portfolio:
     def __init__(
         self,
@@ -49,6 +63,8 @@ class Portfolio:
         own_operators: bool = False,
         advise: Advise | None = None,
         advise_at: tuple[int, ...] = (2, 5),
+        edit: Editor | None = None,
+        edit_at: tuple[int, ...] = (3, 6),
     ):
         self.counter = Counter(budget)
         self.best: Individual | None = None
@@ -72,6 +88,10 @@ class Portfolio:
         self._advise = advise
         self._advise_at = advise_at
         self._advice = np.zeros(len(FAMILIES))
+        self._edit = edit
+        self._edit_at = edit_at
+        self._planned: dict[int, tuple[Individual | None, Edit | None]] = {}
+        self.edits: list[EditLog] = []
 
     def run(self) -> None:
         for number, grant in enumerate(self._grants, start=1):
@@ -83,10 +103,14 @@ class Portfolio:
                     evidence = gather(self._train, self.populations)
                     self._advice = np.asarray(self._advise(evidence), dtype=float)
                 w = self._allocate(self._fitness(), self._advice)
+            if self._edit is not None and number in self._edit_at:
+                self._plan_edits()
             try:
                 self._round(number, split(grant, w))
             except BudgetExhausted:
                 pass  # earlier overspending has used up the end of the budget
+            for i in sorted(self._planned):
+                self._log_edit(number, i, "no budget")
             self._record(number, w, evidence)
 
     def _round(self, number: int, shares: list[int]) -> None:
@@ -101,9 +125,46 @@ class Portfolio:
             try:
                 if number > 1:
                     p.reinject(self._reinject)
+                if i in self._planned:
+                    self._apply_edit(number, i)
                 p.advance(shares[i])
             finally:
                 self._update_best(p.history[seen:])
+
+    def _plan_edits(self) -> None:
+        origins = [p.best for p in self.populations]
+        request = EditRequest(
+            gather(self._train, self.populations),
+            tuple(o.expr if o else None for o in origins),
+            tuple(MAX_INSERTED - o.edited if o else 0 for o in origins),
+        )
+        self._planned = dict(enumerate(zip(origins, self._edit(request), strict=True)))
+
+    def _apply_edit(self, number: int, i: int) -> None:
+        """Fitness decides whether the edited formula enters. The population pays for it."""
+        origin, edit = self._planned[i]
+        if edit is None:
+            return self._log_edit(number, i, "none")
+        if origin is None or edit not in menu(origin.expr, MAX_INSERTED - origin.edited):
+            return self._log_edit(number, i, "invalid")
+        new, added = apply(origin.expr, edit)
+        p = self.populations[i]
+        before, outcome = p.spent, "no budget"
+        try:
+            entered = p.challenge_edited(new, origin, added)
+            outcome = {None: "not valid", True: "entered", False: "too weak"}[entered]
+        finally:
+            self._log_edit(number, i, outcome, added, p.spent - before)
+
+    def _log_edit(
+        self, number: int, i: int, outcome: str, added: int = 0, evaluations: int = 0
+    ) -> None:
+        origin, edit = self._planned.pop(i)
+        self.edits.append(EditLog(
+            number, FAMILIES[i], skeleton(origin.expr) if origin else None,
+            *((edit.kind, edit.node, edit.choice) if edit else (None, None, None)),
+            added, outcome, evaluations,
+        ))
 
     def _update_best(self, found: list[tuple[int, Individual]]) -> None:
         for spent, i in found:

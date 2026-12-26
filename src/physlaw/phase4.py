@@ -14,11 +14,13 @@ import numpy as np
 
 from physlaw.advice import rule_advice
 from physlaw.allocator import weights, z_scores
+from physlaw.editor import Editor
 from physlaw.expr import Node, evaluate
 from physlaw.families import FAMILIES
 from physlaw.fitness import nmse, y_scale
 from physlaw.gate import judge
 from physlaw.llm import accuracy
+from physlaw.local import ServerError, WrongServer, add_options, connect
 from physlaw.phase2 import Interval, general_interval, paired_interval
 from physlaw.phase3 import NOISE_LEVELS, above_zero
 from physlaw.portfolio import Advise, Allocate, Portfolio
@@ -35,15 +37,19 @@ from physlaw.tasks import (
 ARMS = ("uniform", "uniform_own", "softmax", "llm_only", "combined", "shuffled", "rule")
 EQUAL_ARMS = ("uniform", "uniform_own")
 LLM_ARMS = ("llm_only", "combined", "shuffled")
-READY_ARMS = tuple(a for a in ARMS if a not in LLM_ARMS)  # the LLM client is stage C
+READY_ARMS = tuple(a for a in ARMS if a not in LLM_ARMS)  # the approved final test
 DELTA = 0.05
-# The final test has no LLM arms. Only the first two get a verdict (docs/phase-4-final-test.md).
+# Only these get a verdict (docs/phase-4-final-test.md).
 DECIDING = (("softmax", "uniform_own"), ("rule", "softmax"))
+# With LLM arms: the main claim of the design needs a win in all three.
+MAIN_CLAIM = (("combined", "softmax"), ("combined", "shuffled"), ("combined", "rule"))
 FOR_INFORMATION = (
     ("rule", "uniform_own"),
     ("softmax", "uniform"),
     ("rule", "uniform"),
     ("uniform_own", "uniform"),
+    ("llm_only", "softmax"),
+    ("llm_only", "uniform_own"),
 )
 MISLEADING = 0.2  # the best early score is right less often than chance
 REPORTED = "hill"  # belongs to no family, so it is not pooled
@@ -118,6 +124,31 @@ def _advisor(arm: str, seed: int, advise: Advise | None) -> Advise | None:
     return lambda evidence: np.asarray(advise(evidence))[order]
 
 
+def data_for(law: str, seed: int, noise: float, final: bool) -> Data:
+    if law in BALANCED_TEST and not final:
+        raise ValueError(f"{law} is a test law: it needs --final")
+    return make_data(LAWS[law], np.random.default_rng([seed, 0]), noise)
+
+
+def make_portfolio(
+    arm: str, data: Data, seed: int, budget: int, settings: Settings | None,
+    advise: Advise | None = None, edit: Editor | None = None,
+) -> Portfolio:
+    if arm not in ARMS:
+        raise ValueError(f"unknown arm {arm!r}")
+    if arm not in EQUAL_ARMS and settings is None:
+        raise ValueError(f"{arm} needs settings")
+    return Portfolio(
+        data,
+        budget,
+        seed,
+        _allocation(arm, settings),
+        own_operators=arm != "uniform",
+        advise=_advisor(arm, seed, advise),
+        edit=edit,
+    )
+
+
 def run_arm(
     arm: str,
     law: str,
@@ -129,21 +160,8 @@ def run_arm(
     final: bool = False,
 ) -> Row:
     """One run, as a row that is valid JSON."""
-    if arm not in ARMS:
-        raise ValueError(f"unknown arm {arm!r}")
-    if law in BALANCED_TEST and not final:
-        raise ValueError(f"{law} is a test law: it needs --final")
-    if arm not in EQUAL_ARMS and settings is None:
-        raise ValueError(f"{arm} needs settings")
-    data = make_data(LAWS[law], np.random.default_rng([seed, 0]), noise)
-    portfolio = Portfolio(
-        data,
-        budget,
-        seed,
-        _allocation(arm, settings),
-        own_operators=arm != "uniform",
-        advise=_advisor(arm, seed, advise),
-    )
+    data = data_for(law, seed, noise, final)
+    portfolio = make_portfolio(arm, data, seed, budget, settings, advise)
     portfolio.run()
     best = portfolio.best.expr if portfolio.best else None
     return {
@@ -152,12 +170,12 @@ def run_arm(
         "noise": noise,
         "budget": budget,
         **asdict(judge(law, seed, portfolio.best, portfolio.history, data)),
-        **_errors(best, data),
+        **errors(best, data),
         "rounds": [asdict(r) for r in portfolio.log],
     }
 
 
-def _errors(best: Node | None, data: Data) -> Row:
+def errors(best: Node | None, data: Data) -> Row:
     """The first part of the test split lies inside the range of x, the rest beyond it."""
 
     def error(part: slice) -> float | None:
@@ -195,6 +213,8 @@ def _run_safely(
     """An error in one run must not end hours of others: it gives a row without a result."""
     try:
         return run_arm(arm, law, seed, noise, budget, settings, *rest) | {"failed": None}
+    except ServerError:
+        raise  # an outage of the model is not a result
     except Exception as err:
         print(f"{arm} {law} seed {seed} noise {noise:g}: {type(err).__name__}: {err}",
               file=sys.stderr)
@@ -229,18 +249,22 @@ def _report_tuning(rows: list[Row], settings: list[Settings]) -> None:
     print(f"chosen: {choose(wins)}")
 
 
-def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool) -> None:
-    print("final test" if final else "rehearsal on development laws: decides nothing")
+def print_recovered(rows: list[Row], arms: list[str], laws: list[str]) -> None:
     for noise in NOISE_LEVELS:
         print(f"\nnoise {noise:g}: recovered runs")
         print(f"{'law':<22}", *(f"{a:>12}" for a in arms))
-        for law in [*laws, REPORTED] if final else laws:
+        for law in laws:
             counts = (
                 sum(r["recovered"] for r in rows
                     if (r["arm"], r["law"], r["noise"]) == (a, law, noise))
                 for a in arms
             )
             print(f"{law:<22}", *(f"{c:>12}" for c in counts))
+
+
+def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool) -> None:
+    print("final test" if final else "rehearsal on development laws: decides nothing")
+    print_recovered(rows, arms, [*laws, REPORTED] if final else laws)
     families = {law: (BALANCED_DEV | BALANCED_TEST)[law] for law in laws}
     pooled = [r for r in rows if r["law"] in families]
     print("\nby family, both noise levels: recovered runs")
@@ -257,10 +281,10 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
     for arm in arms:
         mine = [r for r in pooled if r["arm"] == arm]
         reached = [r["evals_to_recovery"] for r in mine if r["recovered"]]
-        print(f"{arm:<12}{own_share(rows, arm, families):>12.1%}{_median(reached):>13}"
-              f"{_median([r['test_error'] for r in mine], 3):>12}"
-              f"{_median([r['extrapolation_error'] for r in mine], 3):>12}"
-              f"{_median([r['size'] for r in mine]):>6}")
+        print(f"{arm:<12}{own_share(rows, arm, families):>12.1%}{median(reached):>13}"
+              f"{median([r['test_error'] for r in mine], 3):>12}"
+              f"{median([r['extrapolation_error'] for r in mine], 3):>12}"
+              f"{median([r['size'] for r in mine]):>6}")
     print("evaluations: recovered runs only")
 
     def both(pair: tuple[str, str]) -> bool:
@@ -275,35 +299,48 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
                 print(f"  {label}: none")
                 continue
             for pair in filter(both, DECIDING):
-                print(f"  {label}: {_compared(pair, _interval(rows, pair, group))}")
+                print(f"  {label}: {compared(pair, interval_of(rows, pair, group))}")
 
     print("\nfor information")
-    for pair in filter(both, FOR_INFORMATION):
-        print(f"  {_compared(pair, _interval(rows, pair, laws))}")
+    claim_arms = dict.fromkeys(a for pair in MAIN_CLAIM for a in pair)
+    missing = [a for a in claim_arms if a not in arms] if "combined" in arms else []
+    for pair in filter(both, FOR_INFORMATION + (MAIN_CLAIM if missing else ())):
+        print(f"  {compared(pair, interval_of(rows, pair, laws))}")
 
-    print(f"\nruns {len(rows)}: {_troubles(pooled)}")
+    print(f"\nruns {len(rows)}: {troubles(pooled)}")
     if len(pooled) < len(rows):
-        print(f"{REPORTED}: {_troubles([r for r in rows if r['law'] == REPORTED])}")
+        print(f"{REPORTED}: {troubles([r for r in rows if r['law'] == REPORTED])}")
     print("\nDECIDES")
     for pair in filter(both, DECIDING):
-        cases = _cases(pooled, pair)
-        intervals = [_interval(c, pair, laws) for c in cases]
-        wide = [
-            general_interval(differences(c, *pair, laws), np.random.default_rng(0)) for c in cases
-        ]
-        verdicts = {verdict(i) for i in intervals}
-        final_verdict = verdicts.pop() if len(verdicts) == 1 else "inconclusive"
-        general = all(map(above_zero, intervals + wide))
-        claim = "holds for other laws of this kind" if general else "no claim beyond these laws"
-        print(f"{_compared(pair, intervals[0])}: {final_verdict}")
-        print(f"  with laws resampled too {wide[0][1]:+.3f} to {wide[0][2]:+.3f}: {claim}")
-        if len(cases) > 1:
-            count = sum(r["undecided"] for r in pooled if r["arm"] in pair)
-            effect = "could change the verdict" if verdicts else "same verdict in every case"
-            print(f"  {count} undecided or failed runs: {effect}")
+        decide(pooled, pair, laws)
+    if missing:
+        print(f"main claim: needs {', '.join(missing)} too")
+    if all(map(both, MAIN_CLAIM)):
+        won = [decide(pooled, pair, laws).startswith("win") for pair in MAIN_CLAIM]
+        print(f"main claim: {'holds on these laws' if all(won) else 'not shown'}")
 
 
-def _troubles(rows: list[Row]) -> str:
+def decide(rows: list[Row], pair: tuple[str, str], laws: list[str]) -> str:
+    """Prints and returns the verdict. Undecided runs must not be able to change it."""
+    cases = _cases(rows, pair)
+    intervals = [interval_of(c, pair, laws) for c in cases]
+    wide = [
+        general_interval(differences(c, *pair, laws), np.random.default_rng(0)) for c in cases
+    ]
+    verdicts = {verdict(i) for i in intervals}
+    settled = verdicts.pop() if len(verdicts) == 1 else "inconclusive"
+    general = all(map(above_zero, intervals + wide))
+    claim = "holds for other laws of this kind" if general else "no claim beyond these laws"
+    print(f"{compared(pair, intervals[0])}: {settled}")
+    print(f"  with laws resampled too {wide[0][1]:+.3f} to {wide[0][2]:+.3f}: {claim}")
+    if len(cases) > 1:
+        count = sum(r["undecided"] for r in rows if r["arm"] in pair)
+        effect = "could change the verdict" if verdicts else "same verdict in every case"
+        print(f"  {count} undecided or failed runs: {effect}")
+    return settled
+
+
+def troubles(rows: list[Row]) -> str:
     failed = sum(bool(r.get("failed")) for r in rows)
     return f"undecided {sum(r['undecided'] for r in rows) - failed}, failed {failed}"
 
@@ -323,17 +360,17 @@ def _cases(rows: list[Row], pair: tuple[str, str]) -> list[list[Row]]:
     return [rows, filled(False), filled(True)]
 
 
-def _interval(rows: list[Row], pair: tuple[str, str], laws: Iterable[str]) -> Interval:
+def interval_of(rows: list[Row], pair: tuple[str, str], laws: Iterable[str]) -> Interval:
     return paired_interval(differences(rows, *pair, laws), np.random.default_rng(0), level=0.95)
 
 
-def _compared(pair: tuple[str, str], interval: Interval) -> str:
+def compared(pair: tuple[str, str], interval: Interval) -> str:
     mean, low, high = interval
     return (f"recovery {pair[0]} - {pair[1]} = {mean:+.3f} "
             f"(95% interval {low:+.3f} to {high:+.3f})")
 
 
-def _median(values: list[float | None], digits: int = 6) -> str:
+def median(values: list[float | None], digits: int = 6) -> str:
     """A run without a value is worse than any other."""
     middle = np.median([np.inf if v is None else v for v in values]) if values else np.inf
     return f"{middle:.{digits}g}" if np.isfinite(middle) else "-"
@@ -373,18 +410,24 @@ def _read_log(log: str, jobs: list[tuple]) -> list[Row] | None:
     return rows if found == wanted else None
 
 
+def settings_of(arm: str) -> Settings | None:
+    return TUNED.get("combined" if arm == "shuffled" else arm)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m physlaw.phase4", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     tune = commands.add_parser("tune", help="try six settings of one arm, development laws only")
-    tune.add_argument("arm", choices=("softmax", "rule"))
+    tune.add_argument("arm", choices=("softmax", "rule", "llm_only", "combined"))
     tune.add_argument("--tau", type=float, help="the tau chosen for softmax")
     test = commands.add_parser("final", help="compare arms; development laws unless --final")
-    test.add_argument("--arms", nargs="+", choices=READY_ARMS, default=list(READY_ARMS))
     test.add_argument("--final", action="store_true", help="use the test laws, which is done once")
     again = commands.add_parser("report", help="print the report of `final` again from its log")
-    again.add_argument("--arms", nargs="+", choices=READY_ARMS, default=list(READY_ARMS))
     again.add_argument("--final", action="store_true", help="the log is about the test laws")
+    for p in (test, again):
+        p.add_argument("--arms", nargs="+", choices=ARMS, default=list(READY_ARMS))
+    for p in (tune, test):
+        add_options(p)
     for p in (tune, test, again):
         p.add_argument("--seeds", type=int, nargs="+", required=True)
         p.add_argument("--budget", type=int, default=100_000, help="evaluations per run")
@@ -396,37 +439,55 @@ def main(argv: list[str] | None = None) -> int:
     if args.command != "report" and os.path.exists(args.log):
         parser.error(f"{args.log} already exists; choose another name")
     seeds = list(dict.fromkeys(args.seeds))
-
     if args.command == "tune":
-        if args.arm == "rule" and not (args.tau and args.tau > 0):
-            parser.error("rule needs --tau above 0")
-        settings = grid(args.arm, args.tau)
-        jobs = [
-            (args.arm, law, seed, noise, args.budget, s)
-            for s, law, seed, noise in product(settings, BALANCED_DEV, seeds, NOISE_LEVELS)
-        ]
-        _report_tuning(_run_all(jobs, args.jobs, args.log), settings)
-        return 0
-
-    arms = [a for a in ARMS if a in args.arms]
-    missing = [a for a in arms if a not in EQUAL_ARMS and a not in TUNED]
-    if missing:
-        parser.error(f"not tuned yet: {', '.join(missing)}")
-    laws = list(BALANCED_TEST if args.final else BALANCED_DEV)
-    jobs = [
-        (arm, law, seed, noise, args.budget, TUNED.get(arm), None, args.final)
-        for arm, law, seed, noise in product(
-            arms, [*laws, REPORTED] if args.final else laws, seeds, NOISE_LEVELS
-        )
-    ]
-    if args.command == "report":
-        rows = _read_log(args.log, jobs)
-        if rows is None:
-            print(f"{args.log} does not match these seeds, arms, laws, budget and settings",
-                  file=sys.stderr)
-            return 2
+        if args.arm in ("rule", "combined") and not (args.tau and args.tau > 0):
+            parser.error(f"{args.arm} needs --tau above 0")
+        arms = [args.arm]
     else:
-        rows = _run_all(jobs, args.jobs, args.log)
+        arms = [a for a in ARMS if a in args.arms]
+        missing = [a for a in arms if a not in EQUAL_ARMS and settings_of(a) is None]
+        if missing:
+            parser.error(f"not tuned yet: {', '.join(missing)}")
+
+    advise = None
+    if args.command != "report" and any(a in LLM_ARMS for a in arms):
+        try:
+            advise = connect(args)
+        except ValueError as err:
+            parser.error(str(err))
+        except WrongServer as err:
+            print(f"stopped: {err}", file=sys.stderr)
+            return 2
+    try:
+        if args.command == "tune":
+            settings = grid(args.arm, args.tau)
+            jobs = [
+                (args.arm, law, seed, noise, args.budget, s, advise)
+                for s, law, seed, noise in product(settings, BALANCED_DEV, seeds, NOISE_LEVELS)
+            ]
+            _report_tuning(_run_all(jobs, args.jobs, args.log), settings)
+            return 0
+
+        laws = list(BALANCED_TEST if args.final else BALANCED_DEV)
+        jobs = [
+            (arm, law, seed, noise, args.budget, settings_of(arm),
+             advise if arm in LLM_ARMS else None, args.final)
+            for arm, law, seed, noise in product(
+                arms, [*laws, REPORTED] if args.final else laws, seeds, NOISE_LEVELS
+            )
+        ]
+        if args.command == "report":
+            rows = _read_log(args.log, jobs)
+            if rows is None:
+                print(f"{args.log} does not match these seeds, arms, laws, budget and settings",
+                      file=sys.stderr)
+                return 2
+        else:
+            rows = _run_all(jobs, args.jobs, args.log)
+    except ServerError as err:
+        print(f"stopped: {err}\nEvery answer so far is kept in {args.record}. Run the command "
+              f"again with a new --log to go on.", file=sys.stderr)
+        return 2
     _report_final(rows, arms, laws, args.final)
     return 0
 
