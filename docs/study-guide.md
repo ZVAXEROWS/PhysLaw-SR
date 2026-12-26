@@ -343,3 +343,41 @@ You have already read PySR, LLM-SR, AI Feynman, FunSearch and SRBench. Look at t
 | Seed (expression) | A starting formula given to a population |
 | Skeleton | A formula with its constants replaced by `C` |
 | Operator weight | How often the search picks an operator. Unlikely ones are 10 times rarer |
+
+## More commands
+
+Compare the ways of splitting the budget on development laws:
+
+```bash
+uv run python -m physlaw.phase4 final --seeds 1 2 --budget 5000 --jobs 4 --log try.jsonl
+```
+
+Try the network experiment on development laws:
+
+```bash
+uv run python -m physlaw.network_experiment run --seeds 1 2 --budget 5000 --jobs 4 --out try-network
+```
+
+It writes a report with the true function and both discovered equations for every law, plots, and the errors at 1,000 points. A run this small only shows that it works: a verdict needs at least 5 seeds.
+
+Draw the chart of the README again from the saved logs:
+
+```bash
+uv run python -m physlaw.summary
+```
+
+**Please do not add `--final` to any command.** It runs the ten test laws, which are kept for single, planned runs.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/physlaw/population.py`, `fitness.py`, `fitting.py` | The search itself |
+| `src/physlaw/families.py`, `portfolio.py`, `allocator.py` | The hypotheses and the shared budget |
+| `src/physlaw/advice.py`, `llm.py`, `local.py` | Advice: the fixed rule, and clients for an LLM |
+| `src/physlaw/recovery.py` | The check for the true law |
+| `src/physlaw/editor.py`, `baselines.py` | Small formula edits, PySR and a small LLM-SR |
+| `src/physlaw/network.py`, `function_error.py`, `plots.py`, `network_experiment.py` | The network experiment, its 1,000-point comparison and its plots |
+| `src/physlaw/phase4.py`, `phase5.py` | The experiments that are ready to run |
+| `src/physlaw/summary.py` | The chart in the README |
+| `results/` | Output of the tests from phase 2 on, including failed ones |
