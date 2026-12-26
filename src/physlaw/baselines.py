@@ -29,7 +29,8 @@ from physlaw.population import Individual
 from physlaw.tasks import Data, Split
 
 FIT = FitnessConfig()
-MAX_TEXT = 400  # characters; 30 nodes need fewer
+MAX_TEXT = 400  # characters in an answer of the model
+MAX_PYSR_TEXT = 5_000  # PySR writes every constant with all its digits
 _BINARY = {ast.Add: "add", ast.Sub: "sub", ast.Mult: "mul", ast.Div: "div", ast.Pow: "pow"}
 
 
@@ -38,11 +39,12 @@ class Found:
     best: Individual | None
     evaluations: int | None  # None: the method does not report them
     seconds: float
+    refused: int = 0  # formulas that `parse` did not accept
 
 
-def parse(text: str) -> Node:
+def parse(text: str, longest: int = MAX_TEXT) -> Node:
     """A formula in x and C, as a tree. ValueError for anything else. Nothing is executed."""
-    if not isinstance(text, str) or not 0 < len(text) <= MAX_TEXT:
+    if not isinstance(text, str) or not 0 < len(text) <= longest:
         raise ValueError("not a short text")
     try:
         e = _node(ast.parse(text.strip().replace("^", "**"), mode="eval").body)
@@ -126,14 +128,14 @@ def pysr(
     began = time.perf_counter()
     model.fit(x, s.y, variable_names=["x"])
     took = time.perf_counter() - began
-    found = []
+    found, refused = [], 0
     for text in model.equations_["equation"]:
         try:
-            found.append(_judged(parse(text), data, Counter(10**9)))
+            found.append(_judged(parse(text, MAX_PYSR_TEXT), data, Counter(10**9)))
         except ValueError:
-            continue  # a value such as nan
+            refused += 1  # such as nan
     best = max((i for i, _ in filter(None, found)), key=lambda i: i.val_fitness, default=None)
-    return Found(best, None, took)
+    return Found(best, None, took, refused)
 
 
 def _build(seed: int, limit: dict):
@@ -201,12 +203,13 @@ def _softmax(v: np.ndarray) -> np.ndarray:
     return p / p.sum()
 
 
-def llmsr(data: Data, budget: int, answers: int, seed: int, ask: Ask) -> Found:
+def llmsr(data: Data, budget: int, answers: int, seed: int | tuple[int, ...], ask: Ask) -> Found:
     """The model writes formulas from the best earlier ones. Stops at either limit."""
     began = time.perf_counter()
-    counter, rng = Counter(budget), np.random.default_rng([seed, 4])
+    counter, rng = Counter(budget), np.random.default_rng([*np.atleast_1d(seed), 4])
     islands = [_Island() for _ in range(ISLANDS)]
     best: Individual | None = None
+    refused = 0
 
     def judge(e: Node, targets: list[_Island]) -> None:
         nonlocal best
@@ -231,11 +234,12 @@ def llmsr(data: Data, budget: int, answers: int, seed: int, ask: Ask) -> Found:
             try:
                 e = parse(text)
             except ValueError:
+                refused += 1
                 continue
             judge(e, [island])
     except BudgetExhausted:
         pass
-    return Found(best, counter.spent, time.perf_counter() - began)
+    return Found(best, counter.spent, time.perf_counter() - began, refused)
 
 
 SYSTEM = """\

@@ -522,3 +522,13 @@ def test_the_approved_test_has_no_llm_arm_by_default(monkeypatch, tmp_path):
     monkeypatch.setattr(phase4, "_report_final", lambda *a: None)
     main(["final", "--seeds", "1", "--log", str(tmp_path / "a")])
     assert {j[0] for j in seen} == set(phase4.READY_ARMS) and {j[6] for j in seen} == {None}
+
+
+def test_an_incomplete_main_claim_is_said_and_still_shows_intervals(capsys):
+    rows = [row(a, law, s, n, a == "combined") for a in ("softmax", "llm_only", "combined")
+            for law in BALANCED_DEV for s in (1, 2) for n in (0.0, 0.01)]
+    report(rows, ("softmax", "llm_only", "combined"))
+    out = capsys.readouterr().out
+    information = out.split("for information")[1].split("DECIDES")[0]
+    assert "combined - softmax" in information and "llm_only - softmax" in information
+    assert "main claim: needs shuffled, rule" in out

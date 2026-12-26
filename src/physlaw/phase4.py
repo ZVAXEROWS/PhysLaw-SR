@@ -48,6 +48,8 @@ FOR_INFORMATION = (
     ("softmax", "uniform"),
     ("rule", "uniform"),
     ("uniform_own", "uniform"),
+    ("llm_only", "softmax"),
+    ("llm_only", "uniform_own"),
 )
 MISLEADING = 0.2  # the best early score is right less often than chance
 REPORTED = "hill"  # belongs to no family, so it is not pooled
@@ -300,7 +302,9 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
                 print(f"  {label}: {compared(pair, interval_of(rows, pair, group))}")
 
     print("\nfor information")
-    for pair in filter(both, FOR_INFORMATION):
+    claim_arms = dict.fromkeys(a for pair in MAIN_CLAIM for a in pair)
+    missing = [a for a in claim_arms if a not in arms] if "combined" in arms else []
+    for pair in filter(both, FOR_INFORMATION + (MAIN_CLAIM if missing else ())):
         print(f"  {compared(pair, interval_of(rows, pair, laws))}")
 
     print(f"\nruns {len(rows)}: {troubles(pooled)}")
@@ -309,6 +313,8 @@ def _report_final(rows: list[Row], arms: list[str], laws: list[str], final: bool
     print("\nDECIDES")
     for pair in filter(both, DECIDING):
         decide(pooled, pair, laws)
+    if missing:
+        print(f"main claim: needs {', '.join(missing)} too")
     if all(map(both, MAIN_CLAIM)):
         won = [decide(pooled, pair, laws).startswith("win") for pair in MAIN_CLAIM]
         print(f"main claim: {'holds on these laws' if all(won) else 'not shown'}")

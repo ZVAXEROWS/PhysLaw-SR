@@ -174,3 +174,17 @@ def test_formula_question_and_answers(server, tmp_path, monkeypatch):
     server.replies = ["hang up"]
     with pytest.raises(ServerError):
         advisor.ask(r, 9)
+
+
+def test_long_pysr_formulas_are_kept_and_refused_ones_counted(fake_pysr, data, monkeypatch):
+    long = " + ".join(f"({c + 0.12345678901234567!r} * x)" for c in range(7))
+    long = long.replace("* x", "* " + " " * 60 + "x")
+    assert len(long) > 400
+    monkeypatch.setattr(fake_pysr, "equations", [long, "nan", "sin(x)"])
+    found = pysr(data, seed=7, evaluations=10)
+    assert found.best is not None and found.refused == 2
+
+
+def test_llmsr_counts_refused_answers(data):
+    found = llmsr(data, 5_000, answers=8, seed=1, ask=Scripted("C * x", "sin(x)", None, "x"))
+    assert found.refused == 4

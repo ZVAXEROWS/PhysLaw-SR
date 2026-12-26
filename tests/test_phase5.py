@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 
 import pytest
 
@@ -30,7 +31,7 @@ def fake_pysr(monkeypatch):
 
 
 def rows_of(log):
-    return [json.loads(line) for line in log.read_text().splitlines()]
+    return [r for line in log.read_text().splitlines()[1:] for r in json.loads(line)["rows"]]
 
 
 def test_without_an_editor_a_run_is_the_softmax_arm():
@@ -135,18 +136,29 @@ def test_missing_pysr_is_said_before_anything_runs(tmp_path, monkeypatch, capsys
 
 
 def test_an_outage_stops_the_command(server, model, tmp_path, capsys):
-    server.replies = ["hang up"]
-    assert main(["edit", "--editors", "llm", *SMALL, *model, "--record", str(tmp_path / "r"),
-                 "--log", str(tmp_path / "e")]) == 2
+    good = server.answer(text=json.dumps(EDITS))
+    server.replies = [*[good] * 9, "hang up"]
+    log = tmp_path / "e"
+    command = ["edit", "--editors", "off", "llm", *SMALL, *model,
+               "--record", str(tmp_path / "r"), "--log", str(log)]
+    assert main(command) == 2
     assert "again" in capsys.readouterr().err
+    done = log.read_text()
+    assert main(["report", "--log", str(log)]) == 2
+    server.replies = [good]
+    assert main(command) == 0 and log.read_text().startswith(done)
+    assert len(rows_of(log)) == 2 * 10 * 2
 
 
-@pytest.mark.parametrize("damage", [lambda r: r[1:], lambda r: r + r[:1], lambda r: []])
+@pytest.mark.parametrize("damage", [
+    lambda r: r[1:], lambda r: r[:-1], lambda r: r + r[-1:], lambda r: [], lambda r: r[:1],
+    lambda r: r[:21],  # all of the first editor, nothing of the second
+])
 def test_report_refuses_an_incomplete_log(tmp_path, damage, capsys):
     log = tmp_path / "e.jsonl"
     main(["edit", "--editors", "off", "random", *SMALL, "--log", str(log)])
     lines = damage(log.read_text().splitlines())
-    log.write_text("\n".join(lines))
+    log.write_text("".join(f"{line}\n" for line in lines))
     capsys.readouterr()
     assert main(["report", "--log", str(log)]) == 2 and not capsys.readouterr().out
 
@@ -154,6 +166,78 @@ def test_report_refuses_an_incomplete_log(tmp_path, damage, capsys):
 def test_defaults_use_development_laws_only(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(phase5, "_run_all", lambda jobs, *a: seen.extend(jobs) or [])
+    monkeypatch.setattr(phase5, "_finished", lambda log: [])
     monkeypatch.setattr(phase5, "_report", lambda *a: None)
     main(["edit", "--editors", "off", "--seeds", "1", "--log", str(tmp_path / "a")])
     assert {j[2] for j in seen} == set(BALANCED_DEV)
+
+
+OFF = ["edit", "--editors", "off", "random", *SMALL]
+
+
+def test_a_cut_off_line_is_run_again(tmp_path, capsys):
+    whole, cut = tmp_path / "a", tmp_path / "b"
+    assert main([*OFF, "--log", str(whole)]) == 0
+    out = capsys.readouterr().out
+    cut.write_text(whole.read_text()[:-40])
+    assert main([*OFF, "--log", str(cut)]) == 0
+
+    def results(log):
+        return sorted((r["arm"], r["law"], r["noise"], r["expression"]) for r in rows_of(log))
+
+    assert results(whole) == results(cut) and "DECIDES" in out
+
+
+def test_a_log_of_another_experiment_is_not_continued(tmp_path):
+    log = tmp_path / "a"
+    assert main([*OFF, "--log", str(log)]) == 0
+    before = log.read_text()
+    with pytest.raises(SystemExit):
+        main([*OFF, "--budget", "301", "--log", str(log)])
+    log2 = tmp_path / "notes"
+    log2.write_text("my notes")
+    with pytest.raises(SystemExit):
+        main([*OFF, "--log", str(log2)])
+    assert log.read_text() == before and log2.read_text() == "my notes"
+
+
+def test_a_dead_process_costs_only_its_own_run(tmp_path, monkeypatch, fake_pysr):
+    def dies(data, seed, **limit):
+        if abs(data.train.y[0] - target) < 1e-12:
+            os._exit(1)
+        return baselines.Found(None, None, 0.1)
+
+    target = phase4.data_for("exp_line", 1, 0.0, False).train.y[0]
+    monkeypatch.setattr(baselines, "pysr", dies)
+    log = tmp_path / "c"
+    assert main(["compare", "--methods", "physlaw", "pysr", *SMALL, "--log", str(log)]) == 0
+    rows = rows_of(log)
+    assert len(rows) == 2 * 10 * 2
+    assert {(r["law"], r["noise"], r["arm"], r["failed"]) for r in rows if r["failed"]} == {
+        ("exp_line", 0.0, m, "process died") for m in ("physlaw", "pysr")}
+
+
+def test_the_log_starts_with_its_plan(server, model, fake_pysr, tmp_path):
+    server.replies = [server.answer(text=json.dumps({"formula": "C * x"}))]
+    log = tmp_path / "c"
+    main(["compare", "--methods", "llmsr", *SMALL, *model, "--answers", "2",
+          "--record", str(tmp_path / "r"), "--log", str(log)])
+    plan = json.loads(log.read_text().splitlines()[0])["plan"]
+    assert plan["answers"] == 2 and plan["seeds"] == [1] and plan["laws"] == list(BALANCED_DEV)
+    assert plan["model"]["server_build"] == server.build and plan["model"]["thinking"] == 0
+
+
+def test_llmsr_draws_differ_between_laws_and_noise_levels():
+    def draws(law, noise):
+        seen = []
+
+        def ask(request, repeat=0):
+            seen.append(repeat)
+            return "C"
+
+        ask.ask, ask.tokens = ask, lambda e, repeat=0: (0, 0)
+        run_compare(("llmsr",), law, 9900, noise, 2000, 8, ask)
+        return set(seen)
+
+    a, b, c = draws("exp_line", 0.0), draws("exp_line", 0.01), draws("pow_decay", 0.0)
+    assert not (a & b or a & c or b & c) and a == draws("exp_line", 0.0)
