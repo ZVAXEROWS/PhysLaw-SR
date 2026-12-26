@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. The run itself needs a separate approval.** The test laws were screened in stage A, with an equal split and with the right family favored. Softmax and Rule never ran on them.
+Status: **approved with 70 seeds. The report is built, rehearsed and reviewed. The run is postponed by the user and has not started.** The test laws were screened in stage A, with an equal split and with the right family favored. Softmax and Rule never ran on them.
 
 **Goal:** Find out whether splitting the budget by scores, or by scores plus a fixed rule, recovers more laws than an equal split.
 
@@ -82,7 +82,11 @@ This change is made before any test law result exists. No seeds are added afterw
 | Seeds | 7000 to 7069, never used |
 | Total | 4 arms × 11 laws × 2 × 70 = **6,160 runs, about 3.5 hours** with 8 processes |
 
-`python -m physlaw.phase4 final --final --seeds 7000 ... 7069 --budget 100000 --jobs 8 --log FILE`
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python -m physlaw.phase4 final --final --seeds $(seq 7000 7069) --budget 100000 --jobs 8 --log FILE
+```
+
+Until then, the search, the arms, the settings and the rules above must not change. If one of them has to, this plan needs a new approval before the run.
 
 - **Undecided runs** count as misses in every table. For the two verdicts, the undecided runs of both arms are also set to the worst and to the best case. If the verdict is the same in all three cases, it stands. Otherwise it is "inconclusive". The same holds for the claim about other laws. Nothing is checked again by hand.
 - **An error inside one run** does not stop the others. That run gets a row marked as failed and is treated like an undecided one.
