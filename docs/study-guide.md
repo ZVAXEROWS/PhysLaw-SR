@@ -144,6 +144,7 @@ gate.py           repeat for all laws and seeds, then PASS or FAIL
 | [phase4.py](../src/physlaw/phase4.py) | Phase 4: tunes and compares the arms |
 | [editor.py](../src/physlaw/editor.py) | Phase 5: the list of allowed edits. Start at `apply` and `menu` |
 | [baselines.py](../src/physlaw/baselines.py) | Phase 5: PySR and a small LLM-SR on the same data |
+| [network_experiment.py](../src/physlaw/network_experiment.py) | Side experiment: network, then search. Read [function_error.py](../src/physlaw/function_error.py) for the error measures |
 | [phase5.py](../src/physlaw/phase5.py) | Phase 5: tests the editor, compares the methods |
 
 Each one has tests in `tests/` (`expr.py` → `tests/test_expr.py`). **When a function is unclear, read its tests first:** they show the input and the expected result.
@@ -257,6 +258,8 @@ Your idea: train a neural network on the data, then search for a formula that de
 If Network and Spline both beat Raw equally, smoothing helped and the network is not needed.
 
 **What happened:** Raw 51/75, Network 33/75, Spline 42/75. The network made the search worse. The code and full results are on the branch `experiment-a-network`, which is not merged. The original idea is in [side-experiments.md](side-experiments.md).
+
+**Later finding:** that network was trained too weakly, so even the exact law could not score well on its output. A [new version](network-experiment-plan.md) with better training is built and waits for its benchmark.
 
 ## 6. How we work
 

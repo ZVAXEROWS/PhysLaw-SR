@@ -165,11 +165,11 @@ def test_report_refuses_an_incomplete_log(tmp_path, damage, capsys):
 
 def test_defaults_use_development_laws_only(monkeypatch, tmp_path):
     seen = []
-    monkeypatch.setattr(phase5, "_run_all", lambda jobs, *a: seen.extend(jobs) or [])
-    monkeypatch.setattr(phase5, "_finished", lambda log: [])
+    monkeypatch.setattr(phase5.runlog, "run", lambda jobs, *a: seen.extend(jobs))
+    monkeypatch.setattr(phase5.runlog, "finished", lambda *a: [])
     monkeypatch.setattr(phase5, "_report", lambda *a: None)
     main(["edit", "--editors", "off", "--seeds", "1", "--log", str(tmp_path / "a")])
-    assert {j[2] for j in seen} == set(BALANCED_DEV)
+    assert {args[2] for _, args in seen} == set(BALANCED_DEV)
 
 
 OFF = ["edit", "--editors", "off", "random", *SMALL]
