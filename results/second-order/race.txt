@@ -1,0 +1,36 @@
+median error as a share                    f        d1        d2
+0.0 0.05 adam                          0.026      0.15      0.78
+0.0 0.2 adam                          0.0053     0.045      0.39
+0.0 1.0 adam                          0.0015     0.015      0.19
+0.0 0.05 gauss_newton                1.5e-05   0.00025    0.0058
+0.0 0.2 gauss_newton                 2.1e-06   4.5e-05    0.0015
+0.0 1.0 gauss_newton                   1e-06   5.6e-06   0.00031
+0.0 0.05 newton                      6.9e-05    0.0012     0.018
+0.0 0.2 newton                       8.3e-06   0.00018    0.0042
+0.0 1.0 newton                         1e-06   1.9e-05   0.00069
+0.01 0.05 adam                         0.028      0.16       0.8
+0.01 0.2 adam                         0.0076     0.052      0.46
+0.01 1.0 adam                         0.0055     0.029      0.25
+0.01 0.05 gauss_newton                0.0056     0.027      0.24
+0.01 0.2 gauss_newton                 0.0061     0.032      0.27
+0.01 1.0 gauss_newton                 0.0061     0.032      0.28
+0.01 0.05 newton                      0.0054     0.026      0.22
+0.01 0.2 newton                       0.0059     0.034      0.28
+0.01 1.0 newton                       0.0063     0.035       0.3
+
+noise 0, 0.05 s: median steps {'adam': 650, 'gauss_newton': 240, 'newton': 226}, training loss {'adam': '6.7e-04', 'gauss_newton': '1.0e-10', 'newton': '3.0e-09'}
+noise 0, 0.2 s: median steps {'adam': 2842, 'gauss_newton': 956, 'newton': 916}, training loss {'adam': '2.8e-05', 'gauss_newton': '1.5e-12', 'newton': '3.1e-11'}
+noise 0, 1 s: median steps {'adam': 14258, 'gauss_newton': 4677, 'newton': 4565}, training loss {'adam': '2.0e-06', 'gauss_newton': '9.4e-15', 'newton': '2.0e-13'}
+noise 0.01, 0.05 s: median steps {'adam': 646, 'gauss_newton': 237, 'newton': 229}, training loss {'adam': '1.0e-03', 'gauss_newton': '1.1e-04', 'newton': '1.1e-04'}
+noise 0.01, 0.2 s: median steps {'adam': 2805, 'gauss_newton': 942, 'newton': 921}, training loss {'adam': '1.7e-04', 'gauss_newton': '1.1e-04', 'newton': '1.1e-04'}
+noise 0.01, 1 s: median steps {'adam': 14127, 'gauss_newton': 4678, 'newton': 4481}, training loss {'adam': '1.3e-04', 'gauss_newton': '1.1e-04', 'newton': '1.0e-04'}
+
+VERDICTS at 1 s, log10 error of f, four comparisons at 98.75%
+noise 0: gauss_newton - adam = -3.107 (98.75% interval -3.160 to -3.052): better, also with laws resampled
+noise 0: newton - gauss_newton = +0.157 (98.75% interval +0.119 to +0.196): worse, also with laws resampled
+noise 0.01: gauss_newton - adam = +0.029 (98.75% interval -0.004 to +0.061): inconclusive; with laws resampled -0.018 to +0.070
+noise 0.01: newton - gauss_newton = -0.003 (98.75% interval -0.021 to +0.013): inconclusive; with laws resampled -0.029 to +0.020
+
+for information, log10 error of f'', 95%
+noise 0: gauss_newton - adam = -2.833 (95% interval -2.887 to -2.779): better, also with laws resampled
+noise 0.01: gauss_newton - adam = +0.082 (95% interval +0.027 to +0.137): worse; with laws resampled -0.021 to +0.189

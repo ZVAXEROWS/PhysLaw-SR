@@ -1,6 +1,8 @@
 # Side experiments: neural network and second derivatives
 
-Status: A was built and run on the branch `experiment-a-network` (not merged). The network did worse than raw data, so B is closed.
+> **This page is the original plan, kept as it was.** Its rule "start B only if A wins" closed B1 and B2 before anything was tested. That was a mistake: they do not depend on A. Both are open again and have their own plan and results: [second derivatives](second-order-plan.md).
+
+Status of A: built and run on the branch `experiment-a-network` (not merged). The network did worse than raw data: 33 against 51 of 75 laws, a smoothing spline 42. Full output: `results/experiment-a.txt`. Its network was undertrained; a [better one](network-experiment-plan.md) gave no clear answer.
 
 Both ideas come from the project owner. They stay outside the main system, so they cannot affect the LLM allocator result. They reuse phase 1: same laws, data splits, recovery check and evaluation counter.
 

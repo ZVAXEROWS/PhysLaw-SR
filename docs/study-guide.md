@@ -8,17 +8,19 @@ What to know to follow this project: the idea, the code, and how we work. Read i
 
 We have numbers `(x, y)` and want the formula that made them. Normal regression fits the constants of a formula you already chose. **Symbolic regression** searches for the formula itself.
 
-The search space is huge, so compute is the limit. Our bet is about how to spend it:
+The project asks: **can what a neural network learns from the data, above all its first and second derivatives, help to find that formula?** "No" is a valid answer.
 
-1. Run several searches in parallel, each built around one hypothesis: "it is exponential", "it is a power law", and so on.
-2. After each round, an LLM reads the evidence and decides which hypotheses get more compute.
-3. The fitness function alone decides which formula is good.
+It has three strands on one shared search:
 
-**The LLM never writes the answer.** It moves budget. That is what separates this project from LLM-SR, where the LLM writes candidate equations.
+1. **Learned functions.** Put a network or another smoother between the data and the search. Does the search find better formulas?
+2. **Mathematical properties.** Slope, curvature and symmetry say something about the law. Can the search use it?
+3. **Budget.** The search space is huge, so compute is the limit. Several searches run in parallel, one per hypothesis: "it is exponential", "it is a power law", and so on. Who should get more compute? A formula can decide, or an LLM that reads the evidence. The LLM never writes the answer.
 
-The project must answer one question: *does the LLM allocate budget better than a simple formula does?* "No" is a valid answer.
+The fitness function alone decides which formula is good.
 
-### Where we are
+Strands 1 and 2 are where the project started. Strand 3 came later and got most of the work, so most phases below are about it. What is known in the literature: [review](research/literature-review.md) and [novelty](research/novelty-assessment.md).
+
+### Where the budget strand is
 
 | Phase | Builds | Status |
 |---|---|---|
@@ -28,7 +30,7 @@ The project must answer one question: *does the LLM allocate budget better than 
 | 4 | LLM allocator and the main ablation | [Stages A and B](phase-4-plan.md) done: balance gate passed, all arms without LLM built and tuned. The arms with an LLM are built too and can use a free local model, but they are not tuned and have not run. Paid calls are cancelled, and the [pilot](phase-4-local-pilot.md#result-fail) with a small local model failed: 20.1% right, chance is 20%. The [final test without an LLM](phase-4-final-test.md) is done |
 | 5 | LLM tree edits, comparison with PySR and LLM-SR | [Built](phase-5-plan.md), nothing measured. The editor is off by default |
 
-So **no LLM has allocated any budget yet**. A small local model only answered the questions of the pilot, which never changed a budget. Experiment A (section 5) is a side project next to these phases.
+So **no LLM has allocated any budget yet**. A small local model only answered the questions of the pilot, which never changed a budget. The other two strands are in section 5.
 
 ## 2. Concepts to study
 
@@ -96,7 +98,7 @@ A low error does not prove we found the law, because a wrong formula can imitate
 - `2.5 * 0.5488^x`
 - `1.822^(1.527 - x)`
 
-Our main metric is **recovery rate**: in how many runs we found the real law.
+**Recovery rate** says in how many runs we found the real law. It is not the only answer: `2x + 1.5` is not the law `2x + 1`, but it is far better than `x²`. So we also report **closeness**, and never mix the two. See [evaluation](evaluation.md).
 
 > **Try:** by hand, show that `1.822^(1.527 - x)` equals `2.5 * exp(-0.6x)`. Hint: `ln(1.822) ≈ 0.6`.
 
@@ -145,6 +147,9 @@ gate.py           repeat for all laws and seeds, then PASS or FAIL
 | [editor.py](../src/physlaw/editor.py) | Phase 5: the list of allowed edits. Start at `apply` and `menu` |
 | [baselines.py](../src/physlaw/baselines.py) | Phase 5: PySR and a small LLM-SR on the same data |
 | [network_experiment.py](../src/physlaw/network_experiment.py) | Side experiment: network, then search. Read [function_error.py](../src/physlaw/function_error.py) for the error measures |
+| [evaluation.py](../src/physlaw/evaluation.py) | Closeness and recovery as two answers. Start at `assess` |
+| [curvature.py](../src/physlaw/curvature.py) | A small network with exact derivatives; Adam, Gauss-Newton and Newton |
+| [symmetry.py](../src/physlaw/symmetry.py), [second_order.py](../src/physlaw/second_order.py) | The experiments on second derivatives |
 | [phase5.py](../src/physlaw/phase5.py) | Phase 5: tests the editor, compares the methods |
 
 Each one has tests in `tests/` (`expr.py` → `tests/test_expr.py`). **When a function is unclear, read its tests first:** they show the input and the expected result.
@@ -204,7 +209,7 @@ Three things to notice:
 
 ## 4. What comes next: the budget allocator
 
-This is the main contribution, so understand it before phase 3. Each round, population `i` gets this share of the budget:
+This is the core of the budget strand. Each round, population `i` gets this share of the budget:
 
 ```
 w_i = ε/k + (1 − ε) · softmax(s_i/τ + β·a_i)
@@ -259,7 +264,18 @@ If Network and Spline both beat Raw equally, smoothing helped and the network is
 
 **What happened:** Raw 51/75, Network 33/75, Spline 42/75. The network made the search worse. The code and full results are on the branch `experiment-a-network`, which is not merged. The original idea is in [side-experiments.md](side-experiments.md).
 
-**Later finding:** that network was trained too weakly, so even the exact law could not score well on its output. A [new version](network-experiment-plan.md) with better training is built and waits for its benchmark.
+**Later finding:** that network was trained too weakly, so even the exact law could not score well on its output. A [new version](network-experiment-plan.md) with better training came closer, but gave no clear answer: 32 against 38 of 100 laws.
+
+### Example: a rule that closed the wrong door
+
+The first plan said: work on second derivatives only if experiment A succeeds. A failed, so three other ideas were closed without a test. But they did not depend on A. One of them, how to train the network, was even a possible reason why A failed.
+
+**The lesson:** before a failed test closes another idea, ask whether that idea really needs the first one.
+
+They have now been tested: [second derivatives](second-order-plan.md#results). There are two kinds, and they are easy to confuse:
+
+- **By the weights:** how the training error bends when a weight changes. It gives better training steps. Gauss-Newton uses a cheap version of it, Newton the full one, Adam none.
+- **By the input:** how the learned curve bends, f''(x). It says something about the law.
 
 ## 6. How we work
 
@@ -316,7 +332,7 @@ Move on when you can answer the question without looking.
 
 Search for these if a section feels unclear:
 
-- **Math:** logarithms and exponent rules, derivatives, variance, softmax.
+- **Math:** logarithms and exponent rules, first and second derivatives, even and odd functions, variance, softmax.
 - **Fitting:** nonlinear least squares, the Gauss-Newton method, local minima.
 - **Search:** tournament selection, bloat, exploration against exploitation.
 - **Statistics:** overfitting, data leakage, confidence intervals, paired comparison.
@@ -333,6 +349,7 @@ You have already read PySR, LLM-SR, AI Feynman, FunSearch and SRBench. Look at t
 | Arm | One version being compared in an experiment |
 | Bloat | Formulas growing without a real gain |
 | Budget | How many evaluations a run may use |
+| Closeness | How far the values of a formula are from the true function (NRMSE) |
 | Ceiling | The best result possible on given data |
 | Fingerprint | Features of the data measured before the search (phase 2) |
 | Gate | The pass rule at the end of a phase |
@@ -360,6 +377,18 @@ uv run python -m physlaw.network_experiment run --seeds 1 2 --budget 5000 --jobs
 
 It writes a report with the true function and both discovered equations for every law, plots, and the errors at 1,000 points. A run this small only shows that it works: a verdict needs at least 5 seeds.
 
+Compare Adam, Gauss-Newton and Newton. `smooth`, `search` and `symmetry` are the other experiments:
+
+```bash
+uv run python -m physlaw.second_order race --seeds 1 2 --jobs 4 --log try-race.jsonl
+```
+
+Judge the equations of an old log again, for closeness and recovery:
+
+```bash
+uv run python -m physlaw.evaluation results/network/log.jsonl --by pipeline noise --out again.jsonl
+```
+
 Draw the chart of the README again from the saved logs:
 
 ```bash
@@ -378,6 +407,9 @@ uv run python -m physlaw.summary
 | `src/physlaw/recovery.py` | The check for the true law |
 | `src/physlaw/editor.py`, `baselines.py` | Small formula edits, PySR and a small LLM-SR |
 | `src/physlaw/network.py`, `function_error.py`, `plots.py`, `network_experiment.py` | The network experiment, its 1,000-point comparison and its plots |
+| `src/physlaw/evaluation.py` | Closeness and recovery of every equation |
+| `src/physlaw/curvature.py`, `symmetry.py`, `second_order.py` | The experiments on second derivatives |
 | `src/physlaw/phase4.py`, `phase5.py` | The experiments that are ready to run |
 | `src/physlaw/summary.py` | The chart in the README |
+| `docs/research/` | Literature, novelty, direction, next experiments |
 | `results/` | Output of the tests from phase 2 on, including failed ones |

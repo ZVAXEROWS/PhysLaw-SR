@@ -19,6 +19,16 @@ Each test has its pass rule and seeds fixed before it runs. Failed tests stay on
 | Do edits chosen by an LLM beat no edits, and random edits? | – | Not run |
 | Comparison with PySR and a small LLM-SR | – | Not run |
 | Does a neural network between the data and the search give equations closer to the true function? | 200 | **Inconclusive:** error 1.7× as large, 0.9× to 3.4×. Development laws only |
+| Early version of that network, 5 simple laws | 225 | **Worse:** network 33 of 75, spline 42, raw data 51 |
+| Does Gauss-Newton train a network closer to the truth than Adam, at equal time? | 400 | **Clean data: yes**, error about 1,300× smaller. **1% noise: inconclusive** |
+| Does full Newton beat Gauss-Newton? | 400 | **No:** worse on clean data (error 1.4× as large), inconclusive at 1% noise |
+| Does a penalty on f'' give a curve closer to the truth? | 600 | **No:** inconclusive against no penalty, worse than a spline (error 1.11× as large) |
+| Does f'' show symmetry better than the values? | 540 | Better than raw values **on these functions**. **Inconclusive** against values without a constant and a line |
+| Does smoothing the data with that penalty help the search? | 1,600 | **Inconclusive, no sign of a gain:** laws found −3.3 points against raw data (−7.8 to +1.5), −0.5 against a spline (−4.8 to +4.0) |
+
+Development laws were used for everything on second derivatives: [details](second-order-plan.md#results).
+
+**"Recovered" is not the whole story.** The saved equations of the final test, the balanced laws and the network experiment were judged again for [closeness and recovery separately](evaluation.md). In the final test, 65% of the runs that missed the law were close to it inside the data.
 
 What the tests taught so far:
 
