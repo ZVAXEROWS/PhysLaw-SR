@@ -59,7 +59,8 @@ def target_values(e: Node, split: Split, counter: Counter) -> np.ndarray:
     if not isinstance(split, MatchedSplit):
         return counter.predict(e, split.x)
     values = counter.predict_jet(e, split.x, len(split.factors) - 1)
-    return np.concatenate([f * v for f, v in zip(split.factors, values, strict=True)])
+    with np.errstate(over="ignore"):
+        return np.concatenate([f * v for f, v in zip(split.factors, values, strict=True)])
 
 
 @dataclass(frozen=True)

@@ -27,7 +27,7 @@ from physlaw.tasks import BALANCED_DEV, CEILING_LAWS, LAWS, Data
 NOISE = (0.01, 0.03)
 ORDER = {"values": 0, "slope": 1, "both": 2}  # how many derivatives the fitness sees
 WEIGHTS = (0.1, 1.0, 10.0, 100.0)
-CHOSEN: dict[str, float] = {"values": 0.0}
+CHOSEN: dict[str, float] = {"values": 0.0, "slope": 10.0, "both": 100.0}  # by tune
 LEVEL = 0.975  # two comparisons
 SMALLEST_GAIN = 0.05
 

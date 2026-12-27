@@ -150,3 +150,20 @@ def test_values_only_is_the_old_search():
     old = search_job("cooling", 9930, 0.01, "raw", 1500)[0]
     new = ceiling.job("cooling", 9930, 0.01, "values", 0.0, 1500)[0]
     assert new["equation"] == old["equation"]
+
+
+@pytest.mark.filterwarnings("error")
+def test_a_formula_that_overflows_is_rejected_quietly(data):
+    matched = ceiling.with_truth(data, LAWS["cooling"].expr, 2, 100.0).train
+    huge = node("mul", const(1e308), X)
+    assert nmse(target_values(huge, matched, Counter(9)), matched.y, matched.scale) == np.inf
+
+
+def test_the_chosen_weights_are_those_of_the_tuning_log():
+    from pathlib import Path
+
+    from physlaw import runlog
+    log = str(Path(__file__).parents[1] / "results/true-derivatives/tuning.jsonl")
+    rows = [r for lines in runlog._lines(log)[1].values() for r in lines]
+    assert len(rows) == 480
+    assert ceiling.CHOSEN == {"values": 0.0, **{a: ceiling.best_weight(rows, a) for a in ("slope", "both")}}

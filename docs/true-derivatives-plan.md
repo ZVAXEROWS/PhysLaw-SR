@@ -45,6 +45,8 @@ The roadmap also asked for oscillating laws. The search has no sine, so it could
 
 The weight w is chosen for each arm from 0.1, 1, 10 and 100, on the **old** development laws: ten laws, seeds 6410–6412, noise 1% and 3%, 480 searches. The weight that finds most laws wins. If equal, the lower mean log error over the whole range.
 
+**Chosen:** 10 for Slope (11 of 60 laws), 100 for Both (14 of 60). For Both this is the edge of the list, so a larger weight might be better still. The list is not extended after seeing results. Table: `results/true-derivatives/tuning.txt`.
+
 ## The run
 
 10 laws × 20 seeds (7400–7419) × noise 1% and 3% × 3 arms = **1,200 searches**. Run once.

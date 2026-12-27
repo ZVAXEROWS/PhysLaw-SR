@@ -1,0 +1,12 @@
+arm                             runs  the law  close  close inside  median NRMSE
+slope 0.1                         60        5     15            38        0.0378
+slope 1                           60        8     24            43        0.0223
+slope 10                          60       11     24            44        0.0166
+slope 100                         60       10     18            40        0.0499
+both 0.1                          60        2     14            36        0.0524
+both 1                            60        5     16            36        0.0652
+both 10                           60       12     18            33        0.0701
+both 100                          60       14     22            39        0.0395
+
+chosen for slope: 10
+chosen for both: 100
