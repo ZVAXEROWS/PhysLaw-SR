@@ -36,6 +36,8 @@ uv run python -m physlaw.gate --seeds 0 --budget 100000
 
 The last command takes about a minute and prints the formulas it finds. At this small budget it usually misses the logistic law and ends with `FAIL`. More commands are in the [study guide](docs/study-guide.md#more-commands).
 
+The same seed gives the same run on the same computer. Another processor can round the last digit differently, and then a single run can take another path. Four tests that compare whole runs bit for bit are skipped there.
+
 ## How it works
 
 1. **Search.** Formulas are expression trees that evolve by crossover and mutation. Constants are fitted with nonlinear least squares.

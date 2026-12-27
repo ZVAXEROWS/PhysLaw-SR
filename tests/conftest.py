@@ -1,9 +1,12 @@
+import hashlib
 import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import numpy as np
 import pytest
+from scipy.optimize import least_squares
 
 from physlaw.families import FAMILIES
 
@@ -16,6 +19,33 @@ def no_real_calls(monkeypatch):
         raise AssertionError("a test tried to use the real API")
 
     monkeypatch.setattr("physlaw.llm._real_client", refuse)
+
+
+def arithmetic() -> str:
+    """A fingerprint of how this computer rounds. It uses no code of the project."""
+    x = np.linspace(0.1, 5, 200)
+    values = [np.exp(-x), np.log(x), x**1.7, x**-0.3, np.exp(x) / (1 + np.exp(x))]
+    for f, start in (
+        (lambda c: c[0] * np.exp(c[1] * x) + c[2] - np.log(x), [1.0, -0.5, 0.3]),
+        (lambda c: c[0] * x ** c[1] + c[2] * x - np.sqrt(x + 1), [1.0, 0.7, 0.1]),
+        (lambda c: c[0] / (1 + c[1] * np.exp(c[2] * x)) - np.tanh(x), [1.0, 2.0, -1.0]),
+    ):
+        for method in ("lm", "trf"):
+            values.append(least_squares(f, start, method=method, max_nfev=30).x)
+    a = np.vander(x, 6)
+    values += [a.T @ a, np.linalg.lstsq(a, np.sin(x), rcond=None)[0]]
+    return hashlib.sha256(b"".join(v.tobytes() for v in values)).hexdigest()[:16]
+
+
+@pytest.fixture(scope="session")
+def same_rounding():
+    """For tests that compare a whole search bit for bit with a recorded one.
+
+    Processors round the last digit differently, and one digit can send a search down another path.
+    So the comparison only means something where the arithmetic is that of the recording.
+    """
+    if arithmetic() != "bdc1bbf11b9bbdc3":
+        pytest.skip("this processor rounds differently from the one that recorded the run")
 
 
 class FakeServer:

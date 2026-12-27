@@ -105,7 +105,7 @@ def record(p):
 
 
 @pytest.mark.parametrize("law, digest", [("logistic", "8a3b0d1a908532b4"), ("hill", "94fc9dbeeb398f5b")])
-def test_run_is_unchanged(law, digest):
+def test_run_is_unchanged(law, digest, same_rounding):
     p = run(data=make_data(LAWS[law], np.random.default_rng(0)))
     assert p.counter.spent == 5000
     assert hashlib.sha256("\n".join(record(p)).encode()).hexdigest()[:16] == digest
