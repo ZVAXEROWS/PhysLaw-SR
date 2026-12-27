@@ -169,7 +169,7 @@ Share of right answers, 540 cases per detector:
 
 - **Second derivatives by the weights** are worth using to train small networks, mostly for speed and clean data.
 - **Second derivatives by the input** gave no gain in any of the uses tested with one input variable.
-- **Still open:** derivatives inside the fitness, and between several inputs. See the [roadmap](research/experimental-roadmap.md).
+- **Open at that time:** derivatives inside the fitness, [tested since](true-derivatives-plan.md#result), and between several inputs. See the [roadmap](research/experimental-roadmap.md).
 
 ### Limits
 

@@ -8,6 +8,7 @@ Given points `(x, y)`, the search looks for a readable formula such as `4 / (1 +
 |---|---|---|
 | **Learned functions** | Does it help to search a network's smooth curve instead of the noisy points? | No sign of it: raw points found 68 of 400 laws, smoothed versions 55 to 59 |
 | **Second derivatives** | Do they train the network better, make its curve better, or show symmetry? | Better training on clean data only. The rest gave no gain over simpler methods |
+| **Derivatives in the search** | If the search knew the exact slope and curvature of the law, would it find more laws? | Not clearly: 82 of 400 laws against 60. The formulas are closer, though |
 | **Shared budget** | Five searches run in parallel, one per hypothesis. Can scores, a rule or an LLM split the compute better than equally? | Knowing the right hypothesis helps a lot. Scores and a rule barely find it. An LLM has not been tested |
 
 **This is a personal experiment with mostly negative results, and no new method.** Close earlier work exists for every idea: see the [literature review](docs/research/literature-review.md) and the [novelty assessment](docs/research/novelty-assessment.md).
@@ -20,6 +21,7 @@ Given points `(x, y)`, the search looks for a readable formula such as `4 / (1 +
 - **A penalty on f'' did not help** a network that already stops early. A plain smoothing spline is closer to the true values.
 - **Symmetry does not need f''.** Removing a constant and a straight line from the values works as well.
 - **Smoothing the data before the search showed no gain.** Raw points found 68 of 400 laws, a network 59, a network with a penalty on f'' 55, a spline 57. The differences are within the uncertainty.
+- **Even perfect derivatives gave no clear gain** ([details](docs/true-derivatives-plan.md#result)). With the true f' and f'' the search found 5.5 points more laws, with an interval of −0.5 to +11.3. By the rule fixed in advance, the idea stops here. A gain at 3% noise is a hint, not a finding.
 
 **Budget** ([details](docs/results.md))
 
@@ -73,11 +75,10 @@ Done:
 - [x] Pilot: does the free local model name the right hypothesis more often than chance? No
 - [x] Second derivatives: training, smoothness, symmetry
 - [x] Literature review and novelty assessment
+- [x] True derivatives in the fitness: no clear gain, so estimated ones are not tested
 
 Next:
 
-- [ ] **Do true derivatives in the fitness help at all?** If not, the derivative idea ends there. [Roadmap](docs/research/experimental-roadmap.md)
-- [ ] If yes: do derivatives estimated from noisy data help, and why?
 - [ ] Formula edits: none, random, or chosen by the LLM. The pilot tested advice, not edits, but it is a warning for this model
 - [ ] Comparison with the small LLM-SR
 - [ ] Install PySR and compare with it at equal evaluations and at equal time

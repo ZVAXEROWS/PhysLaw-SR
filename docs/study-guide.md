@@ -150,6 +150,7 @@ gate.py           repeat for all laws and seeds, then PASS or FAIL
 | [evaluation.py](../src/physlaw/evaluation.py) | Closeness and recovery as two answers. Start at `assess` |
 | [curvature.py](../src/physlaw/curvature.py) | A small network with exact derivatives; Adam, Gauss-Newton and Newton |
 | [symmetry.py](../src/physlaw/symmetry.py), [second_order.py](../src/physlaw/second_order.py) | The experiments on second derivatives |
+| [ceiling.py](../src/physlaw/ceiling.py) | True derivatives in the fitness. The derivatives of a formula are in `expr.jet` |
 | [phase5.py](../src/physlaw/phase5.py) | Phase 5: tests the editor, compares the methods |
 
 Each one has tests in `tests/` (`expr.py` → `tests/test_expr.py`). **When a function is unclear, read its tests first:** they show the input and the expected result.
@@ -408,7 +409,7 @@ uv run python -m physlaw.summary
 | `src/physlaw/editor.py`, `baselines.py` | Small formula edits, PySR and a small LLM-SR |
 | `src/physlaw/network.py`, `function_error.py`, `plots.py`, `network_experiment.py` | The network experiment, its 1,000-point comparison and its plots |
 | `src/physlaw/evaluation.py` | Closeness and recovery of every equation |
-| `src/physlaw/curvature.py`, `symmetry.py`, `second_order.py` | The experiments on second derivatives |
+| `src/physlaw/curvature.py`, `symmetry.py`, `second_order.py`, `ceiling.py` | The experiments on derivatives |
 | `src/physlaw/phase4.py`, `phase5.py` | The experiments that are ready to run |
 | `src/physlaw/summary.py` | The chart in the README |
 | `docs/research/` | Literature, novelty, direction, next experiments |

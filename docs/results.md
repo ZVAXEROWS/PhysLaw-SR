@@ -25,6 +25,7 @@ Each test has its pass rule and seeds fixed before it runs. Failed tests stay on
 | Does a penalty on f'' give a curve closer to the truth? | 600 | **No:** inconclusive against no penalty, worse than a spline (error 1.11× as large) |
 | Does f'' show symmetry better than the values? | 540 | Better than raw values **on these functions**. **Inconclusive** against values without a constant and a line |
 | Does smoothing the data with that penalty help the search? | 1,600 | **Inconclusive, no sign of a gain:** laws found −3.3 points against raw data (−7.8 to +1.5), −0.5 against a spline (−4.8 to +4.0) |
+| Do **true** derivatives in the fitness help to find the law? | 1,200 | **Not shown:** true f' +2.7 points (−1.8 to +7.3), true f' and f'' +5.5 (−0.5 to +11.3). Values are closer. [Details](true-derivatives-plan.md#result) |
 
 Development laws were used for everything on second derivatives: [details](second-order-plan.md#results).
 

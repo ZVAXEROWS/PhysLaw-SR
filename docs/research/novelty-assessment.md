@@ -14,7 +14,7 @@ Is anything here new? Papers are described in the [literature review](literature
 | 4 | Read parity from f'' | **Known combination** | NestyNet-SR (reflection test), Chen 2020 | f'' beats raw values, but not the values with a constant and a line removed |
 | 5 | Penalize the f'' of the network | **Already established** | Reinsch 1967, Bishop 1993 | No gain over early stopping; a spline is closer to the truth |
 | 6 | Gauss-Newton or Newton instead of Adam for a small network | **Already established** | Hagan and Menhaj 1994, NestyNet I 2026 | Confirmed on clean data; no gain at 1% noise |
-| 7 | Match the derivatives of a formula to estimated ones | **Already established**, and **not demonstrated** here | Schmidt and Lipson 2009, Fong 2023, Behmer 2026 | Never built |
+| 7 | Match the derivatives of a formula to estimated ones | **Already established**, and **not demonstrated** here | Schmidt and Lipson 2009, Fong 2023, Behmer 2026 | With **true** derivatives: no clear gain in laws found, closer values. Estimated ones: never built |
 | 8 | An LLM steers the search and never writes formulas | **Already established**, and **not demonstrated** here | HybridSR 2026, LLM-PySR 2026 | No LLM ever split a budget here. A small model named the right hypothesis no better than chance |
 | 9 | Split a budget between populations by their scores | **Already established** | AdaEvolve 2026, BaSE 2026 (bandits) | +2.5 points, too small to matter by our own rule |
 | 10 | One population per hypothesis about the law, with a measured upper limit for perfect allocation | **Potentially novel**, as an empirical result | HybridSR compares with the best possible choice of search method, not of hypothesis | 61% against 31%, on laws chosen to allow this gain |
@@ -33,7 +33,7 @@ Is anything here new? Papers are described in the [literature review](literature
 3. **Has anyone combined them?** Yes. NestyNet-SR combines most of them.
 4. **Closest method?** NestyNet-SR for the whole, Fong 2023 for derivatives in the fitness.
 5. **What would be different here?** Not the method. The **question of where a gain comes from.**
-6. **Is that enough?** Possibly for a workshop paper, if the experiments in the [roadmap](experimental-roadmap.md) are run. Not as it stands.
+6. **Is that enough?** No longer likely. The first experiment of the [roadmap](experimental-roadmap.md) showed no clear gain even with true derivatives, so the plan stopped there.
 
 ### Why the question needs a sharper form
 

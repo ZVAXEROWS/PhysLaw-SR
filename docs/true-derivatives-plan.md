@@ -1,6 +1,6 @@
 # Do true derivatives help the search?
 
-Experiment 1 of the [roadmap](research/experimental-roadmap.md). Status: **rules fixed, not run yet.**
+Experiment 1 of the [roadmap](research/experimental-roadmap.md). Status: **done. Stop:** no clear gain in recovery was shown. See the [result](#result).
 
 ## Question
 
@@ -72,3 +72,35 @@ Main outcome: recovery, the share of runs that find the law. Two comparisons, ea
 ```bash
 uv run python -m physlaw.ceiling run --seeds $(seq 7400 7419) --jobs 8 --log results/true-derivatives/run.jsonl
 ```
+
+## Result
+
+**Stop.** Even with perfect derivatives, a clear gain in the number of laws found was not shown. Run once, as planned; none undecided. The verdict was recalculated with separate code that uses nothing from the project, and agrees. Files: `results/true-derivatives/`.
+
+Main outcome, laws found:
+
+| Arm | 1% noise, of 200 | 3% noise, of 200 | All, of 400 | Against Values (97.5% interval) |
+|---|---:|---:|---:|---|
+| Values | 46 | 14 | 60 | |
+| Slope | 42 | 29 | 71 | +2.7 points (−1.8 to +7.3) |
+| Both | 45 | 37 | **82** | +5.5 points (−0.5 to +11.3) |
+
+With laws resampled: −5.0 to +12.0 and −3.5 to +16.3.
+
+- **This is "not shown", not "no effect".** For Both the interval only just reaches zero, and gains of up to 11 points are still possible. By the rule, the study stops here and no seeds are added.
+- **Closer, but not found more often (for information).** Inside the data the typical error is about half that of Values with either arm. Over the whole range it is 0.56 times as large with Slope and 0.65 times with Both; only the first also holds with laws resampled.
+- **By noise (for information).** At 1% there is no sign of a gain. At 3% Both finds 11.5 points more (95% interval 6.0 to 17.0), Slope 7.5 (3.0 to 12.0). This split was planned as information only, among several others, so it is a hint and not a finding. It fits the simple reading that clean extra information matters more when the values are worse.
+- **By law:** the largest gain is on `cooling` (12, 23 and 26 of 40). Five laws stay at 4 of 40 or fewer in every arm, so they could show little.
+
+### What it means
+
+- The derivatives here were **perfect**, which no real data offers. Estimated ones are worse exactly where a gain might exist: in the smoothing test, the error of an estimated f'' was about 40 to 50% at 3% noise.
+- Experiments 2 to 5 of the roadmap are therefore not run.
+- A test at 3% noise and above would be a **new** hypothesis. It would need its own plan, new laws and new seeds, and an arm with noise-free values, to see whether derivatives do more than cleaner data.
+
+### Limits
+
+- Ten laws written by hand, one input, one search program.
+- Every derivative costs a full evaluation, so Slope tries about half as many formulas as Values, and Both a third. With cheaper derivatives the result could differ.
+- The weight for Both was the largest one tried.
+- Without a second reviewer: checked by its author, with tests and separate code.

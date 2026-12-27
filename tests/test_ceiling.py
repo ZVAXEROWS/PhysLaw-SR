@@ -154,8 +154,8 @@ def test_values_only_is_the_old_search():
 
 @pytest.mark.filterwarnings("error")
 def test_a_formula_that_overflows_is_rejected_quietly(data):
-    matched = ceiling.with_truth(data, LAWS["cooling"].expr, 2, 100.0).train
-    huge = node("mul", const(1e308), X)
+    matched = ceiling.with_truth(data, LAWS["cooling"].expr, 2, 0.1).train
+    huge = const(1.7e308)
     assert nmse(target_values(huge, matched, Counter(9)), matched.y, matched.scale) == np.inf
 
 
