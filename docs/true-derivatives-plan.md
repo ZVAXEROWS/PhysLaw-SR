@@ -1,0 +1,72 @@
+# Do true derivatives help the search?
+
+Experiment 1 of the [roadmap](research/experimental-roadmap.md). Status: **rules fixed, not run yet.**
+
+## Question
+
+If the search knew the **exact** f' and f'' of the law, would it find more laws than from the noisy values alone, at equal cost?
+
+Nobody has exact derivatives of real data. This is an upper limit. If even perfect derivatives do not help, estimated ones have no chance and the idea ends here.
+
+## What changes
+
+| Arm | The fitness sees | Cost of testing a formula once |
+|---|---|---:|
+| Values | Noisy y | 1 evaluation |
+| Slope | Noisy y and the true f' | 2 |
+| Both | Noisy y, the true f' and the true f'' | 3 |
+
+- Error = (value error + w · slope error + w · curvature error) / (1 + sum of the weights w). The value error is divided by the variance of y, the others by the mean square of the true derivative.
+- Derivatives are used at the training and holdout points, for fitting constants and for fitness.
+- **The final formula is still chosen by noisy validation values only**, in every arm. So a gain can only come from the search.
+- Everything else is the search of the earlier tests: softmax budget, 100,000 evaluations.
+- The three arms get the same data and the same random seeds.
+
+## Laws
+
+Ten new development laws, written down before any search ran on them, and not screened:
+
+| Law | Formula |
+|---|---|
+| cooling | 2 + 6·exp(−0.7x) |
+| decay_and_log | 3·exp(−0.5x) + 2·log(x) |
+| power_over_line | 3·x^1.8 / (2 + x) |
+| inverse_root_square | 6·x^(−0.5) + 0.3·x² |
+| log_shifted | 3·log(1 + 2x) |
+| log_damped | 5·log(x)·exp(−0.4x) |
+| double_well | 0.1·(x² − 9)² |
+| rational_peak | 5x / (1 + x²) |
+| gompertz | 5·exp(−4·exp(−0.9x)) |
+| planck | x² / (exp(0.6x) − 1) |
+
+The roadmap also asked for oscillating laws. The search has no sine, so it could never write them down. They are left out.
+
+## Weights
+
+The weight w is chosen for each arm from 0.1, 1, 10 and 100, on the **old** development laws: ten laws, seeds 6410–6412, noise 1% and 3%, 480 searches. The weight that finds most laws wins. If equal, the lower mean log error over the whole range.
+
+## The run
+
+10 laws × 20 seeds (7400–7419) × noise 1% and 3% × 3 arms = **1,200 searches**. Run once.
+
+## Pass rules
+
+Main outcome: recovery, the share of runs that find the law. Two comparisons, each arm against Values, with 97.5% intervals over seeds.
+
+- **Go on** to estimated derivatives if at least one arm has its whole interval above zero **and** a mean gain of at least 5 points.
+- **Stop** in every other case. If both intervals end below +5 points, a useful gain is unlikely on these laws. If not, the answer is "not shown".
+- The same intervals with laws resampled say whether the result may hold for other laws of this kind.
+- Closeness, single noise levels and Both against Slope are reported for information only.
+- No seeds are added and no weight is changed after the run.
+
+## What this cannot show
+
+- **Why.** The derivatives given here have no noise, so they carry information that the data does not have. A gain may come from cleaner information, not from derivatives as such. Experiment 2 must separate this.
+- Whether **estimated** derivatives help.
+- Anything about the ten test laws, which stay closed, or about other programs.
+
+## Command
+
+```bash
+uv run python -m physlaw.ceiling run --seeds $(seq 7400 7419) --jobs 8 --log results/true-derivatives/run.jsonl
+```

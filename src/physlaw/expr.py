@@ -61,6 +61,51 @@ def _eval(e: Node, x: np.ndarray):
     return _FUNCS[e.op](*(_eval(c, x) for c in e.children))
 
 
+def jet(e: Node, x: np.ndarray, order: int) -> tuple[np.ndarray, ...]:
+    """Exact values of f and f', and of f'' when order is 2. Invalid points give NaN or inf."""
+    x = np.asarray(x, dtype=float)
+    with np.errstate(all="ignore"):
+        return tuple(np.broadcast_to(v, x.shape).astype(float) for v in _jet(e, x)[: order + 1])
+
+
+def _jet(e: Node, x: np.ndarray):
+    if e.op == "x":
+        return x, 1.0, 0.0
+    if e.op == "const":
+        return np.float64(e.value), 0.0, 0.0
+    a, a1, a2 = _jet(e.children[0], x)
+    if e.op == "exp":
+        f = np.exp(a)
+        return f, f * a1, f * (a2 + a1 * a1)
+    if e.op == "log":
+        r = a1 / a
+        return np.log(a), r, a2 / a - r * r
+    b, b1, b2 = _jet(e.children[1], x)
+    if e.op == "add":
+        return a + b, a1 + b1, a2 + b2
+    if e.op == "sub":
+        return a - b, a1 - b1, a2 - b2
+    if e.op == "mul":
+        return a * b, a1 * b + a * b1, a2 * b + 2 * a1 * b1 + a * b2
+    if e.op == "div":
+        f = a / b
+        f1 = (a1 - f * b1) / b
+        return f, f1, (a2 - 2 * f1 * b1 - f * b2) / b
+    f = np.power(a, b)
+    if not _has_x(e.children[1]):  # also right for a base that is not positive
+        slope = b * np.power(a, b - 1) if b != 0 else 0.0
+        bend = b * (b - 1) * np.power(a, b - 2) if b * (b - 1) != 0 else 0.0
+        return f, slope * a1, bend * a1 * a1 + slope * a2
+    log, r = np.log(a), a1 / a
+    g1 = b1 * log + b * r
+    g2 = b2 * log + 2 * b1 * r + b * (a2 / a - r * r)
+    return f, f * g1, f * (g2 + g1 * g1)
+
+
+def _has_x(e: Node) -> bool:
+    return e.op == "x" or any(_has_x(c) for c in e.children)
+
+
 def get_constants(e: Node) -> np.ndarray:
     return np.array(list(_constants(e)), dtype=float)
 

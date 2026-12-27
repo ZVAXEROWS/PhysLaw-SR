@@ -260,8 +260,30 @@ BALANCED_TEST: dict[str, str] = {
     "logistic_x_falling": "logistic",
 }
 
+# Development laws of docs/true-derivatives-plan.md, written before any search ran on them.
+_FROM_NINE = _minus(_XX, const(9.0))
+
+CEILING_LAWS: dict[str, Law] = {
+    law.name: law
+    for law in (
+        Law("cooling", _sum(const(2.0), _times(6.0, _scaled_exp(-0.7)))),
+        Law("decay_and_log", _sum(_times(3.0, _scaled_exp(-0.5)), _times(2.0, _LOG))),
+        Law("power_over_line", _over(_times(3.0, _power(1.8)), _sum(const(2.0), X))),
+        Law("inverse_root_square", _sum(_times(6.0, _power(-0.5)), _times(0.3, _XX))),
+        Law("log_shifted", _times(3.0, node("log", _sum(const(1.0), _times(2.0, X))))),
+        Law("log_damped", _times(5.0, _LOG, _scaled_exp(-0.4))),
+        Law("double_well", _times(0.1, _FROM_NINE, _FROM_NINE)),
+        Law("rational_peak", _over(_times(5.0, X), _sum(const(1.0), _XX))),
+        Law("gompertz", _times(5.0, node("exp", _times(-4.0, _scaled_exp(-0.9))))),
+        Law("planck", _over(_XX, _minus(_scaled_exp(0.6), const(1.0)))),
+    )
+}
+
 LAWS: dict[str, Law] = (
-    DEV_LAWS | HARD_LAWS | {law.name: law for laws in CANDIDATES.values() for law in laws}
+    DEV_LAWS
+    | HARD_LAWS
+    | {law.name: law for laws in CANDIDATES.values() for law in laws}
+    | CEILING_LAWS
 )
 
 

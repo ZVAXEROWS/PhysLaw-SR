@@ -20,6 +20,7 @@ from physlaw.fitness import (
     lambda_at,
     nmse,
     penalized,
+    target_values,
     y_scale,
 )
 from physlaw.fitting import fit_constants
@@ -326,4 +327,4 @@ class Population:
         return scored
 
     def _error(self, e: Node, split: Split) -> float:
-        return nmse(self.counter.predict(e, split.x), split.y, self._scale)
+        return nmse(target_values(e, split, self.counter), split.y, self._scale)

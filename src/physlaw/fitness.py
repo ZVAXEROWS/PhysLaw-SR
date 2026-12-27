@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from physlaw.expr import Node, evaluate
+from physlaw.expr import Node, evaluate, jet
 from physlaw.tasks import Split
 
 ERROR_FLOOR = 1e-8
@@ -34,6 +34,33 @@ class Counter:
         self.spent += 1
         return evaluate(e, x)
 
+    def predict_jet(self, e: Node, x: np.ndarray, order: int) -> tuple[np.ndarray, ...]:
+        """f and its first derivatives. Each of them is one evaluation."""
+        if self.spent + order + 1 > self.limit:
+            raise BudgetExhausted
+        self.spent += order + 1
+        return jet(e, x, order)
+
+
+@dataclass(frozen=True)
+class MatchedSplit(Split):
+    """Points where a formula must also match derivatives.
+
+    y holds the wanted f, f' and maybe f'' one after another, each times its factor. The
+    factors are chosen so that nmse(target_values, y, scale) is the weighted mean error.
+    """
+
+    factors: tuple[float, ...]
+    scale: float
+
+
+def target_values(e: Node, split: Split, counter: Counter) -> np.ndarray:
+    """What is compared with split.y: the values, or the values and derivatives."""
+    if not isinstance(split, MatchedSplit):
+        return counter.predict(e, split.x)
+    values = counter.predict_jet(e, split.x, len(split.factors) - 1)
+    return np.concatenate([f * v for f, v in zip(split.factors, values, strict=True)])
+
 
 @dataclass(frozen=True)
 class FitnessConfig:
@@ -54,6 +81,8 @@ def nmse(pred: np.ndarray, y: np.ndarray, scale: float) -> float:
 
 
 def y_scale(train: Split) -> float:
+    if isinstance(train, MatchedSplit):
+        return train.scale
     # np.var of equal values can be a tiny non-zero number, so test the range.
     return float(np.var(train.y)) if np.ptp(train.y) > 0 else 1.0
 
