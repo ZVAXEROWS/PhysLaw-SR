@@ -88,6 +88,7 @@ Dropped: tuning the LLM's budget advice. It depended on the pilot, and the pilot
 ## Read more
 
 - [Study guide](docs/study-guide.md): the concepts and a map of the code. Start here
+- [Paper](docs/paper/paper.pdf): the whole project in 10 pages, not peer reviewed
 - [Results](docs/results.md): every test, with links to the details
 - [Evaluation](docs/evaluation.md): closeness and recovery
 - Research: [literature](docs/research/literature-review.md), [novelty](docs/research/novelty-assessment.md), [direction](docs/research/research-direction.md), [roadmap](docs/research/experimental-roadmap.md)

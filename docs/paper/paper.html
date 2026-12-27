@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Do Networks, Derivatives and Budget Rules Help Symbolic Regression? A Controlled Study with Mostly Negative Results</title>
+<meta name="author" content="Ahmed Mohamed Khalaf">
+<style>
+@page { size: A4; margin: 22mm 22mm 20mm; @bottom-center { content: counter(page); font: 9pt "Liberation Serif", serif; } }
+html { font: 10.2pt/1.36 "Liberation Serif", "Noto Serif", serif; color: #111; }
+body { margin: 0; text-align: justify; hyphens: auto; }
+h1 { text-wrap: balance; font-size: 17pt; line-height: 1.2; text-align: center; margin: 2mm 6mm 4mm; hyphens: none; }
+.by { text-align: center; margin: 0 0 6mm; }
+.by small { color: #444; font-size: 9pt; }
+h2 { font-size: 12.5pt; margin: 6mm 0 1.6mm; break-after: avoid; text-align: left; }
+h3 { font-size: 10.6pt; margin: 4mm 0 1mm; break-after: avoid; text-align: left; }
+p { margin: 0 0 2mm; orphans: 3; widows: 3; }
+ul, ol { margin: 0 0 2mm; padding-left: 6mm; } li { margin-bottom: 0.7mm; }
+.abstract { margin: 0 9mm 5mm; font-size: 9.6pt; }
+.abstract b { display: block; text-align: center; margin-bottom: 1mm; }
+figure, .table { break-inside: avoid; margin: 4mm 0; }
+figure img { display: block; margin: 0 auto; max-width: 100%; }
+figcaption, .table > p { font-size: 9pt; line-height: 1.3; margin: 1.5mm 4mm 1.5mm; }
+table { border-collapse: collapse; margin: 0 auto; font-size: 9pt; line-height: 1.25; border-top: 1pt solid #111; border-bottom: 1pt solid #111; text-align: left; hyphens: none; }
+th { border-bottom: 0.5pt solid #111; font-weight: bold; } th, td { padding: 0.7mm 2.4mm; vertical-align: top; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.g td { border-top: 0.4pt solid #999; }
+.eq { text-align: center; margin: 2.5mm 0; break-inside: avoid; }
+math { font-family: "DejaVu Math TeX Gyre", math; font-size: 0.95em; }
+sup, sub { line-height: 0; font-size: 0.75em; }
+.lead { break-after: avoid; }
+a { color: inherit; text-decoration: none; }
+.refs { font-size: 8.8pt; line-height: 1.28; padding-left: 7mm; text-align: left; hyphens: none; } .refs li { margin-bottom: 1mm; break-inside: avoid; }
+code { font: 8.6pt "Liberation Mono", monospace; hyphens: none; }
+</style></head><body>
+
+<h1>Do Networks, Derivatives and Budget Rules Help Symbolic Regression? A Controlled Study with Mostly Negative Results</h1>
+<p class="by">Ahmed Mohamed Khalaf<br><small><a href="mailto:ahmedmk2610@outlook.com">ahmedmk2610@outlook.com</a><br>Independent personal project · <a href="https://github.com/ZVAXEROWS/PhysLaw-SR">github.com/ZVAXEROWS/PhysLaw-SR</a><br>Not peer reviewed</small></p>
+
+<div class="abstract"><b>Abstract</b>
+Symbolic regression searches for a readable formula that explains data. Two kinds of help are often proposed: a neural network that learns the data first, whose smooth output and derivatives then guide the search, and a smarter division of compute between competing hypotheses. We test both on laws with one input variable, with one genetic programming system, equal evaluation budgets, and pass rules and seeds written down before each run. Searching the output of a network or a smoothing spline instead of the noisy points gave no gain in the number of laws found. Second-order training brought a small network about 1,300 times closer to the truth than Adam on clean data, but the advantage was gone at 1% noise. A penalty on the second derivative did not improve an early-stopped network. Even the <i>exact</i> first and second derivatives, added to the fitness, gave no clear gain: +5.5 percentage points, 97.5% interval −0.5 to +11.3. For the budget, giving most of it to the right hypothesis raised the share of laws found from 31% to 61%, but following the validation scores gained only 2.5 points and a fixed rule added nothing. We also find that 65% of the runs counted as failures in our largest test are within 1% normalized error of the law inside the range of the data. None of the methods tested is new. The contribution is the set of controlled comparisons, including the negative ones.
+</div>
+
+<h2>1&ensp;Introduction</h2>
+<p>Given pairs (<i>x</i>, <i>y</i>), ordinary regression fits the constants of a formula that somebody has chosen. Symbolic regression searches for the formula itself. The result can be read, checked against theory and used outside the range of the data, which makes the method attractive for physics. The search space is very large, and noise makes many different formulas look equally good.</p>
+<p>This project started from a simple idea. A neural network can learn a smooth version of the data, and a smooth function has derivatives. Slope, curvature and symmetry say something about the law. Can this information help the search? A second idea was added later: run one search per hypothesis (“the law is exponential”, “the law is a power law”) and move compute toward the hypothesis that looks right.</p>
+<p>Both ideas are plausible, and both have close relatives in the literature (Section 2). What is often missing is a comparison that isolates the idea: the same search, the same number of evaluations, raw data as the baseline, and several seeds. We ask:</p>
+<ol>
+<li><b>Target.</b> Does it help to search the output of a network or spline instead of the noisy points?</li>
+<li><b>Learning.</b> Does second-order training, or a penalty on the second derivative, give a better curve?</li>
+<li><b>Derivatives.</b> Would the search find more laws if it knew the slope and curvature of the law <i>exactly</i>?</li>
+<li><b>Budget.</b> Do simple rules divide compute between hypotheses better than an equal split?</li>
+</ol>
+<p>The answer to question 1 is “no gain found”, to 2 “only on clean data, and only for training”, to 3 “not clearly”, and to 4 “barely”. Figure 1 shows the effects on the number of laws found.</p>
+
+<figure><img src="forest.svg" style="width:100%"><figcaption><b>Figure 1.</b> Effect of each idea on the share of runs that found the true law, against its own baseline. Intervals resample seeds within laws. Intervals are 97.5% for the penalized network and for the exact derivatives, and 95% for the rest. Blue: the whole interval is above zero. The rows come from different experiments with different laws and noise levels, so they should not be compared with each other in detail.</figcaption></figure>
+
+<h2>2&ensp;Related work</h2>
+<p><b>A network before the search.</b> AI Feynman [1, 2] fits a network and uses it to find symmetry, separability and modular structure. Cranmer et al. [3] distil formulas from parts of a trained graph network. Dhar et al. [4] show that a smoothness penalty on the network makes it a better source for genetic programming. PySR [5] offers to smooth the data with a Gaussian process before the search. The closest method overall is NestyNet-SR [6], which combines a network with exact second derivatives, second-order training, tests for separability and parity, and symbolic search. It is far more complete than the system used here.</p>
+<p><b>Derivatives.</b> Schmidt and Lipson [7] judge formulas by partial derivatives estimated from data. PhyE2E [8] uses the second derivatives of a fitted network to split problems with several inputs. Behmer et al. [9] add the slope of an emulator to the loss of PySR. Roberts et al. [10] argue that derivative-based fitness is a problem for small, noisy data sets. Training a network on values and derivatives together is known as Sobolev training [11].</p>
+<p><b>Smoothness and optimization.</b> The smoothing spline [12] penalizes the second derivative, and Bishop [13] applied the same penalty to networks. Weight decay already has a related effect for a class of one-input networks [14]. Damped Gauss-Newton training of small networks goes back to Hagan and Menhaj [15], and a recent study reports large gains over Adam [16] on physics formulas [17]. The same step fits the constants of formulas [18].</p>
+<p><b>Dividing compute.</b> HybridSR [19] lets a language model decide which search method runs and for how long. LLM-PySR [20] lets one set the operators and depth of the search. LLM-ACES [21] compares such choices with a bandit, and AdaEvolve [22] sends budget to the more productive of several populations.</p>
+<p><b>Evaluation and limits.</b> SRBench [23] and ERBench [24] report accuracy and recovery as separate outcomes. Above a certain noise level no method can identify the true formula [25]. Random search can compete with genetic programming [26], which often visits the same formulas again [27].</p>
+<p>These papers were read in part, and some only as abstracts. We therefore make no claim that a comparison is the first of its kind.</p>
+
+<h2>3&ensp;The search system</h2>
+<p><b>Formulas</b> are trees with one variable, constants and the operators +, −, ×, ÷, power, exp and log, with at most 30 nodes. There are no trigonometric functions, so oscillating laws are out of reach.</p>
+<p><b>Constants</b> of every candidate are fitted with nonlinear least squares. Every prediction made on the way counts.</p>
+<p class="lead"><b>Fitness.</b> For a normalized mean squared error <i>E</i> (divided by the variance of the training values), the accuracy is</p>
+<div class="eq"><math display="block"><mi>A</mi><mo stretchy="false">(</mo><mi>E</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><msub><mi>log</mi><mn>10</mn></msub><mi>max</mi><mo stretchy="false">(</mo><mi>E</mi><mo>,</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>8</mn></mrow></msup><mo stretchy="false">)</mo></mrow><mrow><mo>−</mo><mn>8</mn></mrow></mfrac><mspace width="0.6em"/><mtext>limited to [0, 1]</mtext><mo>.</mo></math></div>
+<p>Fitness is 0.6·<i>A</i>(train) + 0.4·<i>A</i>(holdout) minus a penalty for size that shrinks during the run. The holdout is the 20 points with the highest <i>x</i>, so it rewards formulas that reach beyond the training points. The <b>final formula is chosen by its accuracy on separate validation points</b>, minus a fixed penalty for size.</p>
+<p><b>Hypotheses.</b> Five populations of 100 formulas evolve in parallel, one each for exponential, power, logarithmic, polynomial and logistic laws. Each starts from trees that contain the shape of its hypothesis and draws the operators of that hypothesis ten times more often than others. No operator is ever removed. All populations share one budget, spent in ten rounds.</p>
+<p class="lead"><b>Budget.</b> The first round is split equally. After that, hypothesis <i>i</i> of <i>k</i> = 5 gets the share</p>
+<div class="eq"><math display="block"><msub><mi>w</mi><mi>i</mi></msub><mo>=</mo><mfrac><mi>ε</mi><mi>k</mi></mfrac><mo>+</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>ε</mi><mo stretchy="false">)</mo><mspace width="0.2em"/><mi>softmax</mi><msub><mrow><mo>(</mo><mfrac><mi>s</mi><mi>τ</mi></mfrac><mo>+</mo><mi>β</mi><mi>a</mi><mo>)</mo></mrow><mi>i</mi></msub><mo>,</mo></math></div>
+<p>where <i>s</i> is the standardized best validation score of each population and <i>a</i> is optional advice between −1 and 1. Tuning on development laws gave ε = 0.4, τ = 0.25 and, for the rule, β = 6. The searches in Sections 5.1 and 5.5 use this rule without advice (β = 0), unless noted.</p>
+<p><b>Cost.</b> One formula evaluated on one set of points is one evaluation. All methods are compared at equal evaluations, 100,000 per run.</p>
+
+<h2>4&ensp;Experimental method</h2>
+<p><b>Data.</b> Each run draws 100 points uniformly from <i>x</i> ∈ [0.5, 5]: 60 for training, 20 for the holdout and 20 for validation. Gaussian noise has a standard deviation given as a share of that of the values. Formulas are judged on 1,000 noise-free points up to <i>x</i> = 7.5, so 36% of the judged range lies beyond the data.</p>
+<p><b>Laws.</b> All laws are synthetic, with one input (Appendix A). Development laws were used repeatedly. Ten separate test laws were used for one final test of budget rules. The experiment on exact derivatives uses ten further laws written down before any search ran on them.</p>
+<p><b>Two outcomes, never merged.</b></p>
+<ul>
+<li><b>Recovery:</b> the formula is the true law after symbolic simplification, with every constant within 1%.</li>
+<li><b>Closeness:</b> NRMSE, the root mean squared error against the true function divided by the standard deviation of its values. A flat line at the mean scores 1. We call a formula <i>close</i> at 0.01 or below.</li>
+</ul>
+<p>The difference matters. If the truth is 2<i>x</i> + 1, then 2<i>x</i> + 1.5 and <i>x</i>² are both not the law, but their NRMSE is 0.12 and 4.16.</p>
+<p><b>Statistics.</b> Methods run on the same data and seeds, and differences are paired by law and seed. The main interval resamples seeds within laws, so it speaks about these laws only. A second interval also resamples the laws. Confidence levels are raised where one experiment makes several main comparisons. A result is <i>supported</i> if both intervals lie on the better side, holds <i>only on these laws</i> if just the first does, and is <i>inconclusive</i> if the first contains zero.</p>
+<p><b>Fixed in advance.</b> Hypotheses, laws, seeds, budgets and pass rules were written down before each main run. Each ran once, no seeds were added after a result, and failed tests are reported (Appendix B). Verdicts on networks, derivatives and symmetry were recalculated from the logs with separate code.</p>
+
+<h2>5&ensp;Results</h2>
+<h3>5.1&ensp;Searching a smooth curve instead of the points</h3>
+<p>A first network was trained too weakly and tested with an earlier version of the search. It clearly lost: on five simple laws the search found 33 of 75 laws from its output, 42 from a spline and 51 from the raw points. A second network with better training was compared on ten development laws (100 runs per method). It found 32 laws against 38 from raw data, −6 points (95% interval −14 to +2). Its error was 1.7 times as large (0.9 to 3.4), so the comparison is inconclusive.</p>
+<p>The largest version of this test compares four targets in 1,600 searches (Table 1). Only the values used to fit formulas change; holdout and validation points stay raw. The two planned comparisons, the penalized network against raw points and against the spline, are inconclusive for recovery and for closeness. No comparison points to a gain. Fitting the constants of a formula to 60 points already averages the noise, which may be why smoothing first does not help. We did not test this explanation.</p>
+<div class="table"><p><b>Table 1.</b> Four targets for the same search. Ten development laws, 20 seeds, 1% and 3% noise, 400 runs per row.</p>
+<table><tr><th>The search is fitted to</th><th class="n">Law found</th><th class="n">Close everywhere</th><th class="n">Close inside the data</th></tr>
+<tr><td>Raw points</td><td class="n">68</td><td class="n">121</td><td class="n">231</td></tr>
+<tr><td>Network</td><td class="n">59</td><td class="n">114</td><td class="n">241</td></tr>
+<tr><td>Network with a penalty on <i>f″</i></td><td class="n">55</td><td class="n">104</td><td class="n">228</td></tr>
+<tr><td>Smoothing spline</td><td class="n">57</td><td class="n">112</td><td class="n">248</td></tr></table></div>
+
+<h3>5.2&ensp;Second-order training of the network</h3>
+<p>“Second derivative” has two meanings here. The first is by the <i>weights</i>: how the training error bends when a weight changes. We trained a network with 16 tanh units (49 weights) with Adam, with Gauss-Newton and with full Newton, from the same starting weights and with equal processor time. Adam’s learning rate was tuned on separate seeds. Gauss-Newton and Newton share the same damping.</p>
+<p>On clean data, Gauss-Newton had an error about 1,300 times smaller than Adam after one second (difference in log<sub>10</sub> error −3.11, 98.75% interval −3.16 to −3.05), also with laws resampled. Newton was 1.4 times worse than Gauss-Newton. At 1% noise neither comparison is conclusive (Figure 2): Gauss-Newton fits the training points better, but the noise and not the training sets the limit. It still gets there much faster.</p>
+<figure><img src="race.svg" style="width:92%"><figcaption><b>Figure 2.</b> Median error of the trained network against the true function. Errors below 10<sup>−6</sup> count as 10<sup>−6</sup>, so the gap on clean data is at least as large as shown. At 1% noise the lines of Gauss-Newton and Newton lie on top of each other. Each point is the median of 200 networks (ten laws, 20 seeds).</figcaption></figure>
+
+<h3>5.3&ensp;A penalty on the second derivative</h3>
+<p>The second meaning is by the <i>input</i>: how the learned curve itself bends. We compared a penalty on <i>f″</i> with no penalty, with ordinary weight decay and with a smoothing spline, on 600 fits. The strength was chosen on validation points, and all networks also stopped early.</p>
+<p>Against no penalty the difference in log<sub>10</sub> error was +0.002 (98.33% interval −0.006 to +0.009): nothing. Weight decay was slightly better on these laws. The spline was better by about 11%, also with laws resampled. All curves used the same 80 points, but the spline fits all of them while a network fits 60 and stops on the other 20.</p>
+<p>Table 2 shows why derivatives from data are hard to use. The error grows by a factor of 3.5 to 7 from <i>f</i> to <i>f′</i>, and again strongly to <i>f″</i>. At 10% noise the estimated <i>f″</i> is almost useless. At 1% noise the network’s derivatives were closer to the truth than the spline’s, an observation that was not a planned comparison.</p>
+<div class="table"><p><b>Table 2.</b> Median normalized error of the learned function and of its derivatives.</p>
+<table><tr><th>Noise</th><th>Curve</th><th class="n"><i>f</i></th><th class="n"><i>f′</i></th><th class="n"><i>f″</i></th></tr>
+<tr><td>1%</td><td>Network</td><td class="n">0.0053</td><td class="n">0.024</td><td class="n">0.17</td></tr>
+<tr><td></td><td>Network, penalty on <i>f″</i></td><td class="n">0.0055</td><td class="n">0.026</td><td class="n">0.20</td></tr>
+<tr><td></td><td>Spline</td><td class="n">0.0055</td><td class="n">0.039</td><td class="n">0.44</td></tr>
+<tr class="g"><td>3%</td><td>Network</td><td class="n">0.016</td><td class="n">0.064</td><td class="n">0.40</td></tr>
+<tr><td></td><td>Network, penalty on <i>f″</i></td><td class="n">0.016</td><td class="n">0.067</td><td class="n">0.41</td></tr>
+<tr><td></td><td>Spline</td><td class="n">0.013</td><td class="n">0.070</td><td class="n">0.53</td></tr>
+<tr class="g"><td>10%</td><td>Network</td><td class="n">0.047</td><td class="n">0.19</td><td class="n">0.85</td></tr>
+<tr><td></td><td>Network, penalty on <i>f″</i></td><td class="n">0.046</td><td class="n">0.17</td><td class="n">0.74</td></tr>
+<tr><td></td><td>Spline</td><td class="n">0.037</td><td class="n">0.13</td><td class="n">0.64</td></tr></table></div>
+
+<h3>5.4&ensp;Reading symmetry from the second derivative</h3>
+<p>The second derivative forgets a constant and a straight line, so <i>x</i>² + 3<i>x</i> still looks even. We asked whether <i>f″</i> tells even, odd and asymmetric functions apart better than the values do, on 18 functions, with thresholds taken from 300 random functions. From the network’s curve, <i>f″</i> was right in 94% of cases and the raw values in 78%. But values from which a constant and a line had been removed were also right in 94%: the difference is +0.4 points (97.5% interval −1.9 to +2.4). The gain comes from forgetting the line, and for that no derivative is needed.</p>
+<p>An earlier attempt used <i>f′</i>, <i>f″</i> and other features of the smoothed data to make some operators more likely. In two tests it did not speed up the search measurably (Appendix B).</p>
+
+<h3>5.5&ensp;Exact derivatives in the fitness</h3>
+<p class="lead">The remaining use of derivatives is inside the fitness: a good formula should match the slope and curvature of the law. Instead of starting with estimated derivatives, we tested the upper limit. The fitness was given the <b>exact</b> derivatives of the law at the training and holdout points, next to the noisy values:</p>
+<div class="eq"><math display="block"><mi>E</mi><mo>=</mo><mfrac><mrow><msub><mi>E</mi><mn>0</mn></msub><mo>+</mo><mi>w</mi><mspace width="0.1em"/><msub><mi>E</mi><mn>1</mn></msub><mo>+</mo><mi>w</mi><mspace width="0.1em"/><msub><mi>E</mi><mn>2</mn></msub></mrow><mrow><mn>1</mn><mo>+</mo><mn>2</mn><mi>w</mi></mrow></mfrac><mo>,</mo></math></div>
+<p>where <i>E</i><sub>0</sub>, <i>E</i><sub>1</sub> and <i>E</i><sub>2</sub> are the normalized errors of <i>f</i>, <i>f′</i> and <i>f″</i>. The version with the slope alone leaves out <i>E</i><sub>2</sub>. The weights, <i>w</i> = 10 for the slope alone and 100 for both, were chosen on the old development laws. Each derivative of a formula counts as one more evaluation. The final formula is still chosen by noisy validation values only, so a gain can only come from the search. The rule fixed in advance: continue to estimated derivatives only if one version gains at least 5 points with its whole interval above zero.</p>
+<div class="table"><p><b>Table 3.</b> Laws found with exact derivatives in the fitness. Ten new laws, 20 seeds, 1,200 searches.</p>
+<table><tr><th>The fitness sees</th><th class="n">1% noise, of 200</th><th class="n">3% noise, of 200</th><th class="n">All, of 400</th><th>Difference, points (97.5% interval)</th></tr>
+<tr><td>Noisy values</td><td class="n">46</td><td class="n">14</td><td class="n">60</td><td></td></tr>
+<tr><td>+ exact <i>f′</i></td><td class="n">42</td><td class="n">29</td><td class="n">71</td><td>+2.7 (−1.8 to +7.3)</td></tr>
+<tr><td>+ exact <i>f′</i> and <i>f″</i></td><td class="n">45</td><td class="n">37</td><td class="n">82</td><td>+5.5 (−0.5 to +11.3)</td></tr></table></div>
+<p>Neither version passed (Table 3), and the study of derivatives stopped there. This means “not shown” and not “no effect”: with both derivatives, gains of up to 11 points remain possible. Three observations, reported for information only:</p>
+<ul>
+<li>The formulas were <b>closer</b>. Inside the data the typical error was about half that of the baseline for both versions, but this did not clearly turn into more laws found.</li>
+<li>The difference appears at 3% noise (+11.5 points for both derivatives, 95% interval 6.0 to 17.0) and not at 1%. This is a hint for a new experiment, not a finding.</li>
+<li>One law, <i>cooling</i>, gives the largest gain, and five laws were almost never found by any version (Figure 3).</li>
+</ul>
+<figure><img src="derivatives.svg" style="width:86%"><figcaption><b>Figure 3.</b> Runs that found each law, of 40, with noisy values only and with exact derivatives added. Formulas are in Appendix A.</figcaption></figure>
+<p>Exact derivatives also carry information that noisy data does not contain. Even a clear gain would not have shown that derivatives as such help, only that cleaner information does. Separating the two needs an arm with noise-free values.</p>
+
+<h3>5.6&ensp;Dividing the budget between hypotheses</h3>
+<p><b>Upper limit.</b> On ten development laws, giving most of the budget to the right hypothesis from the start found the law in 196 of 320 runs (61%), against 99 (31%) with an equal split and 109 (34%) with the best single hypothesis favored everywhere. The gain over the equal split is 30 points (95% interval 25 to 36). Here the right hypothesis is <i>given</i>. The laws were also chosen to be hard for an equal split and solvable with the right hypothesis, and part of the gain may come from the operators that each population prefers.</p>
+<p><b>Rules.</b> The final test compared four methods on ten test laws, in 1,400 runs each (Table 4). These laws had been screened for difficulty, but no method was tuned on them. Following the scores beat an equal split with the same operators by 2.5 points (95% interval 0.1 to 4.9), below the 5 points that we had called relevant. Adding a fixed rule that reads patterns in the errors changed nothing (−1.1, −3.1 to +1.0). Neither result holds with laws resampled. The reason is visible in the logs: following the scores sent only 26% of the budget to the right hypothesis, where an equal split sends 20%. Early scores are a weak guide to the right hypothesis.</p>
+<div class="table"><p><b>Table 4.</b> Final test of budget rules. Ten test laws, 70 seeds, clean data and 1% noise.</p>
+<table><tr><th>Division of the budget</th><th class="n">Law found, of 1,400</th><th class="n">Share</th></tr>
+<tr><td>Equal, original operators</td><td class="n">342</td><td class="n">24.4%</td></tr>
+<tr><td>Equal, each hypothesis prefers its own operators</td><td class="n">403</td><td class="n">28.8%</td></tr>
+<tr><td>Follow the validation scores</td><td class="n">438</td><td class="n">31.3%</td></tr>
+<tr><td>Scores plus a fixed rule</td><td class="n">423</td><td class="n">30.2%</td></tr></table></div>
+<p><b>A language model as adviser.</b> We planned to let a language model give the advice <i>a</i>. A small local model (Qwen3.5-4B, with its thinking mode off) first had to name the right hypothesis from a description of the data and errors. It was right in 20.1% of 320 questions, where chance is 20%. By the rule fixed in advance it was not used further. <b>No language model divided any budget in this work</b>, and the result says little about larger models.</p>
+
+<h3>5.7&ensp;What counts as a failure?</h3>
+<p>We judged the saved formulas of the final test again for closeness: 6,160 runs, including one extra law that belongs to no hypothesis. The law was found in 1,873. Of the other 4,287 runs, 2,777 (65%) are close to the law inside the range of the data, and 923 (22%) are close over the whole range, also beyond the data (Figure 4). Most failures are therefore not bad fits. They are other formulas that agree with the law where there is data and leave it where there is none. This fits the known limits on identifying a formula from noisy data [25]. The limit of 0.01 was chosen after this test had run, and no verdict depends on it. A report of recovery alone hides this, and a report of accuracy alone would hide that the law was not found.</p>
+<figure><img src="outcomes.svg" style="width:100%"><figcaption><b>Figure 4.</b> Outcomes of the final test, 1,540 runs per row. “Close” means an NRMSE of at most 0.01.</figcaption></figure>
+
+<h2>6&ensp;Discussion</h2>
+<p><b>Smoothing adds no information.</b> A curve computed from the data, and the derivatives of that curve, cannot contain facts about the law that the data does not contain. They can only add an assumption (the law is smooth), weigh errors differently, or guide the search better. With one input we found no clear sign that any of these leads to more laws found. This does not contradict the success of derivatives with several inputs, where they show how to split a problem into smaller ones [2, 6, 8]. With one input there is nothing to split.</p>
+<p><b>Better components did not mean better discovery.</b> Gauss-Newton gave far better networks, and exact derivatives gave closer formulas. Neither gave clearly more laws. An idea of this kind should be tested on the final goal, not on the quality of a part.</p>
+<p><b>Knowing where to search matters most, and is the hard part.</b> The largest effect in this work, 30 points, came from knowing the right hypothesis. None of the cheap signals we tried found it reliably.</p>
+<p><b>A failed test should close only what it tested.</b> An early plan of this project dropped the experiments of Sections 5.2 to 5.4 because the first network had failed. They did not depend on it, and weak training turned out to be one plausible reason for that failure. We recommend writing down which ideas a test can close before running it.</p>
+
+<h2>7&ensp;Limitations</h2>
+<ul>
+<li><b>No outside baseline.</b> There is no comparison with PySR or any other program, and no public benchmark. The results describe one system.</li>
+<li><b>Few laws.</b> Each experiment uses ten laws or fewer in its main set, written by hand, and the development laws were used many times. Most intervals cover new seeds, not new laws.</li>
+<li><b>One input, synthetic data,</b> no trigonometric functions, 60 training points on one range. Nothing here is about real measurements.</li>
+<li><b>Limited tuning.</b> One network size; one damping rule; for two exact derivatives the chosen weight was the largest one tried.</li>
+<li><b>Cost of derivatives.</b> Each derivative counts as a full evaluation, so those versions test fewer formulas. With cheaper derivatives the result could differ.</li>
+<li><b>Inconclusive is not equal.</b> Several intervals still allow effects of practical size.</li>
+<li><b>Review.</b> The work has one author and no outside review.</li>
+</ul>
+
+<h2>8&ensp;Conclusion</h2>
+<p>On laws with one input, we found no evidence that a network between the data and the search helps to find the law, that a penalty on the second derivative improves an early-stopped network, or that second derivatives are needed to see symmetry. Exact derivatives brought formulas closer to the truth but gave no clear gain in laws found. Simple budget rules gained little, although knowing the right hypothesis would nearly double the laws found. The most useful next steps are a comparison with PySR on a public benchmark, problems with several inputs, and a test at higher noise that separates the effect of derivatives from the effect of cleaner information.</p>
+
+<h2>Code, data and use of AI</h2>
+<p>The code, plans, seeds, logs and reports of all experiments are at <a href="https://github.com/ZVAXEROWS/PhysLaw-SR">github.com/ZVAXEROWS/PhysLaw-SR</a> under the MIT license. The figures are drawn from the saved logs by <code>docs/paper/figures.py</code>. An AI assistant (Claude, by Anthropic) wrote most of the code, ran the experiments, searched the literature and drafted this text, under the direction of the author. The project received no funding.</p>
+
+<h2>References</h2>
+<ol class="refs">
+<li>S.-M. Udrescu, M. Tegmark. AI Feynman: a Physics-Inspired Method for Symbolic Regression. <i>Science Advances</i> 6, eaay2631, 2020. arXiv:1905.11481.</li>
+<li>S.-M. Udrescu, A. Tan, J. Feng, O. Neto, T. Wu, M. Tegmark. AI Feynman 2.0: Pareto-optimal symbolic regression exploiting graph modularity. <i>NeurIPS</i>, 2020. arXiv:2006.10782.</li>
+<li>M. Cranmer, A. Sanchez-Gonzalez, P. Battaglia, R. Xu, K. Cranmer, D. Spergel, S. Ho. Discovering Symbolic Models from Deep Learning with Inductive Biases. <i>NeurIPS</i>, 2020. arXiv:2006.11287.</li>
+<li>S. Dhar, K. S. Fong, M. Motani. Teaching the Teacher: The Role of Teacher-Student Smoothness Alignment in Genetic Programming-based Symbolic Distillation. <i>GECCO</i>, 744–752, 2026. doi:10.1145/3795095.3805148.</li>
+<li>M. Cranmer. Interpretable Machine Learning for Science with PySR and SymbolicRegression.jl. Preprint, 2023. arXiv:2305.01582.</li>
+<li>R. Ibata, W. Tenachi, F. Diakogiannis, N. Ibata, A. Shankar. NestyNet. III. Symbolic Regression from Analytic Neural Surrogates. Preprint, 2026. arXiv:2608.21051.</li>
+<li>M. Schmidt, H. Lipson. Distilling Free-Form Natural Laws from Experimental Data. <i>Science</i> 324, 81–85, 2009. doi:10.1126/science.1165893.</li>
+<li>J. Ying, H. Lin, C. Yue, Y. Chen, C. Xiao, Q. Shi, Y. Liang, S.-T. Yau, et al. A neural symbolic model for space physics. <i>Nature Machine Intelligence</i> 7, 1726–1741, 2025. doi:10.1038/s42256-025-01126-3.</li>
+<li>A. Behmer, M.-F. Ho, C. Avestruz, Y. Yang, S. Bird. Symbolic Regression Diagnostics of 1D Lyman Alpha Forest Emulator. Preprint, 2026. arXiv:2611.31450.</li>
+<li>G. Roberts, E. Grethel, Q. Yang. Implicit Symbolic Regression via Probabilistic Fitness. <i>GECCO Companion</i>, 451–454, 2024. doi:10.1145/3638530.3654357.</li>
+<li>W. M. Czarnecki, S. Osindero, M. Jaderberg, G. Świrszcz, R. Pascanu. Sobolev Training for Neural Networks. 2017. arXiv:1706.04859.</li>
+<li>C. H. Reinsch. Smoothing by spline functions. <i>Numerische Mathematik</i> 10, 177–183, 1967. doi:10.1007/BF02162161.</li>
+<li>C. M. Bishop. Curvature-driven smoothing: a learning algorithm for feedforward networks. <i>IEEE Transactions on Neural Networks</i> 4, 882–884, 1993. doi:10.1109/72.248466.</li>
+<li>J. Heiss, J. Teichmann, H. Wutte. How Implicit Regularization of ReLU Neural Networks Characterizes the Learned Function – Part I: the 1-D Case of Two Layers with Random First Layer. Preprint, 2019. arXiv:1911.02903.</li>
+<li>M. T. Hagan, M. B. Menhaj. Training feedforward networks with the Marquardt algorithm. <i>IEEE Transactions on Neural Networks</i> 5, 989–993, 1994. doi:10.1109/72.329697.</li>
+<li>D. P. Kingma, J. Ba. Adam: A Method for Stochastic Optimization. 2014. arXiv:1412.6980.</li>
+<li>R. Ibata, W. Tenachi, F. Diakogiannis, N. Ibata, A. Shankar. NestyNet. I. Physics Functions Are Hard to Fit with Neural Networks: A Framework for Accurate Surrogates and Analytic Derivatives. Preprint, 2026. arXiv:2608.05862.</li>
+<li>M. Kommenda, B. Burlacu, G. Kronberger, M. Affenzeller. Parameter identification for symbolic regression using nonlinear least squares. <i>Genetic Programming and Evolvable Machines</i> 21, 471–501, published online 2019. doi:10.1007/s10710-019-09371-3.</li>
+<li>H. Voigt, M. Wenig, M. Habeck, J. Giesen. HybridSR: Efficiently Guiding Search-based Symbolic Regression. Preprint, 2026. arXiv:2612.12051.</li>
+<li>Z. Xie, W. Li, M. Luo, J. Jiang, L. Chen. Language models guide symbolic equation discovery by controlling search. Preprint, 2026. arXiv:2607.04156.</li>
+<li>N. Abhyankar, S. Li, S. Kabra, N. Ramakrishnan, Y. Gel, C. K. Reddy. LLM-ACES: Closed-Loop Discovery of Dynamical Systems with LLM-Guided Adaptive Search. <i>NeurIPS</i>, 2026 (per its arXiv record). arXiv:2606.25039.</li>
+<li>M. Cemri, S. Agrawal, A. Gupta, S. Liu, A. Cheng, Q. Mang, A. Naren, L. E. Erdogan, et al. AdaEvolve: Adaptive LLM Driven Zeroth-Order Optimization. Preprint, 2026. arXiv:2602.20133.</li>
+<li>W. La Cava, P. Orzechowski, B. Burlacu, F. O. de França, M. Virgolin, Y. Jin, M. Kommenda, J. H. Moore. Contemporary Symbolic Regression Methods and their Relative Performance. <i>NeurIPS Datasets and Benchmarks</i>, 2021. arXiv:2107.14351.</li>
+<li>P. Kahlmeyer, H. Voigt, M. Habeck, J. Giesen. ERBench: A Benchmark and Testsuite for Equation Discovery Algorithms. Preprint, 2026. arXiv:2606.09276.</li>
+<li>O. Fajardo-Fontiveros, I. Reichardt, H. R. De Los Ríos, J. Duch, M. Sales-Pardo, R. Guimerà. Fundamental limits to learning closed-form mathematical models from data. <i>Nature Communications</i> 14, 2023. doi:10.1038/s41467-023-36657-z.</li>
+<li>S. Towfighi. Symbolic regression by uniform random global search. Preprint, 2019. arXiv:1906.07848.</li>
+<li>G. Kronberger, F. Olivetti de Franca, H. Desmond, D. J. Bartlett, L. Kammerer. The Inefficiency of Genetic Programming for Symbolic Regression. <i>PPSN XVIII</i>, 273–289, 2024. doi:10.1007/978-3-031-70055-2_17.</li>
+</ol>
+
+<h2>Appendix A&ensp;Laws</h2>
+<div class="table"><p><b>Table 5.</b> The three sets of ten laws. The development and test laws are listed in pairs by hypothesis: exponential, power, logarithmic, polynomial, logistic.</p>
+<table><tr><th>Development laws</th><th>Test laws (budget rules only)</th><th>Laws for exact derivatives</th></tr>
+<tr><td>3e<sup>−0.4x</sup> − 3e<sup>−2x</sup></td><td>2e<sup>0.3x</sup> − 3x</td><td>cooling: 2 + 6e<sup>−0.7x</sup></td></tr>
+<tr><td>4e<sup>−x</sup> + 0.5x</td><td>5e<sup>−0.8x</sup> + 0.1x²</td><td>decay and log: 3e<sup>−0.5x</sup> + 2 log x</td></tr>
+<tr><td>3x<sup>−0.6</sup> + 0.5x</td><td>x<sup>2.4</sup> − 3x<sup>1.5</sup></td><td>power over line: 3x<sup>1.8</sup> / (2 + x)</td></tr>
+<tr><td>5 / (1 + x<sup>1.5</sup>)</td><td>4x / (2 + x<sup>1.6</sup>)</td><td>inverse root square: 6x<sup>−0.5</sup> + 0.3x²</td></tr>
+<tr><td>0.5x² + 3 log x</td><td>5 log x / (1 + x)</td><td>log shifted: 3 log(1 + 2x)</td></tr>
+<tr><td>2 (log x)² + x</td><td>4 log x / (2 + x²)</td><td>log damped: 5 log x · e<sup>−0.4x</sup></td></tr>
+<tr><td>0.2x³ − 1.5x² + 3x</td><td>0.3 (x − 1)(x − 3)(x − 5)</td><td>double well: 0.1 (x² − 9)²</td></tr>
+<tr><td>0.05x⁴ − x² + 3</td><td>0.05x⁴ − 0.3x³ + 2</td><td>rational peak: 5x / (1 + x²)</td></tr>
+<tr><td>2x / (1 + 10e<sup>−x</sup>)</td><td>8 / (x + 12e<sup>−1.5x</sup>)</td><td>gompertz: 5 exp(−4e<sup>−0.9x</sup>)</td></tr>
+<tr><td>x² / (1 + 0.05e<sup>1.3x</sup>)</td><td>4x / (1 + 0.05e<sup>1.2x</sup>)</td><td>planck: x² / (e<sup>0.6x</sup> − 1)</td></tr></table></div>
+<p>The five simple laws of the first tests are 2.5e<sup>−0.6x</sup>, 3x<sup>1.7</sup>, 1.2 + 2.3 log x, 0.5x² − 2x + 1 and 4 / (1 + 20e<sup>−1.5x</sup>).</p>
+
+<h2>Appendix B&ensp;Every test, including failed ones</h2>
+<div class="table"><p><b>Table 6.</b> All main tests. Tuning and screening runs are not listed. “Points” are percentage points of runs that found the law.</p>
+<table><tr><th>Question</th><th class="n">Runs</th><th>Result</th></tr>
+<tr><td>Does one population recover five simple laws?</td><td class="n">15</td><td>Pass: 14 of 15</td></tr>
+<tr><td>Do a data fingerprint (<i>f′</i>, <i>f″</i>, spectrum) and domain rules speed up the search?</td><td class="n">320</td><td>Fail: 0.66× evaluations (97.5%: 0.40 to 1.15)</td></tr>
+<tr><td>The same on six harder laws</td><td class="n">336</td><td>Fail: 1.10× (97.5%: 0.91 to 1.34)</td></tr>
+<tr><td>Early network as target, five simple laws</td><td class="n">225</td><td>Worse: 33 of 75, raw data 51</td></tr>
+<tr><td>Does favoring the right hypothesis beat an equal split?</td><td class="n">720</td><td>Fail: +5 points (95%: −3 to +14)</td></tr>
+<tr><td>The same, with own operators per hypothesis</td><td class="n">1,200</td><td>Pass: +12.5 points (95%: +6 to +19)</td></tr>
+<tr><td>The same, on ten balanced laws</td><td class="n">1,920</td><td>Pass: +30 points (95%: +25 to +36)</td></tr>
+<tr><td>Final test of budget rules</td><td class="n">6,160</td><td>Scores +2.5 points, too small to matter; rule −1.1, no difference</td></tr>
+<tr><td>Does a small language model name the hypothesis?</td><td class="n">320</td><td>Fail: 20.1%, chance is 20%</td></tr>
+<tr><td>Better-trained network as target</td><td class="n">200</td><td>Inconclusive</td></tr>
+<tr><td>Gauss-Newton, Newton and Adam</td><td class="n">400</td><td>Gauss-Newton better than Adam on clean data; inconclusive with noise</td></tr>
+<tr><td>Penalty on <i>f″</i></td><td class="n">600</td><td>No gain; worse than a spline</td></tr>
+<tr><td>Penalized network as target</td><td class="n">1,600</td><td>Inconclusive, no sign of a gain</td></tr>
+<tr><td>Symmetry from <i>f″</i></td><td class="n">540</td><td>Better than raw values on these functions; no better than values without a line</td></tr>
+<tr><td>Exact derivatives in the fitness</td><td class="n">1,200</td><td>No clear gain; stopped by the rule</td></tr></table></div>
+<p>Built but not run: edits of formulas chosen by a language model, and comparisons with PySR and a small version of LLM-SR.</p>
+</body></html>
