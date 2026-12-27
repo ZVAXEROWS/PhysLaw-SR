@@ -1,0 +1,28 @@
+noise, arm        runs  the law   close  close inside  median NRMSE
+0.01 raw           200       47      83           148        0.0213
+0.01 none          200       35      79           155        0.0218
+0.01 bend          200       32      66           145        0.0295
+0.01 spline        200       34      78           161        0.0242
+0.03 raw           200       21      38            83         0.059
+0.03 none          200       24      35            86        0.0659
+0.03 bend          200       23      38            83         0.063
+0.03 spline        200       23      34            87        0.0581
+
+VERDICTS, two outcomes, each with two comparisons at 97.5%
+approximation: log10 NRMSE, whole domain
+  approximation: bend - raw = +0.066 (97.5% interval -0.052 to +0.187): inconclusive; with laws resampled -0.087 to +0.248
+  approximation: bend - spline = +0.027 (97.5% interval -0.077 to +0.129): inconclusive; with laws resampled -0.086 to +0.143
+recovery: share of runs that found the law
+  recovery: bend - raw = -0.033 (97.5% interval -0.078 to +0.015): inconclusive; with laws resampled -0.102 to +0.033
+  recovery: bend - spline = -0.005 (97.5% interval -0.048 to +0.040): inconclusive; with laws resampled -0.062 to +0.052
+
+for information, 95%
+approximation: none - raw = +0.061 (95% interval -0.044 to +0.163): inconclusive; with laws resampled -0.065 to +0.197
+approximation inside the data: none - raw = +0.018 (95% interval -0.045 to +0.079): inconclusive; with laws resampled -0.067 to +0.116
+recovery: none - raw = -0.022 (95% interval -0.062 to +0.018): inconclusive; with laws resampled -0.085 to +0.035
+approximation: spline - raw = +0.040 (95% interval -0.069 to +0.146): inconclusive; with laws resampled -0.088 to +0.182
+approximation inside the data: spline - raw = -0.006 (95% interval -0.077 to +0.061): inconclusive; with laws resampled -0.095 to +0.093
+recovery: spline - raw = -0.028 (95% interval -0.070 to +0.015): inconclusive; with laws resampled -0.087 to +0.028
+approximation: bend - none = +0.006 (95% interval -0.068 to +0.077): inconclusive; with laws resampled -0.082 to +0.094
+approximation inside the data: bend - none = +0.012 (95% interval -0.037 to +0.060): inconclusive; with laws resampled -0.047 to +0.067
+recovery: bend - none = -0.010 (95% interval -0.038 to +0.018): inconclusive; with laws resampled -0.048 to +0.028

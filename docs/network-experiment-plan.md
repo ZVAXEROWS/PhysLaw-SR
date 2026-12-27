@@ -1,6 +1,6 @@
 # Experiment: Network-Assisted Symbolic Regression
 
-Status: **ran once on the development laws: inconclusive, see the [result](#result).** The test laws are untouched. Separate from phases 1 to 5. The existing search and all recorded results stay unchanged.
+Status: **ran once on the development laws: inconclusive, see the [result](#result).** The spline control that is missing here was run later, with new seeds: [second derivatives](second-order-plan.md#results). The test laws are untouched. Separate from phases 1 to 5. The existing search and all recorded results stay unchanged.
 
 **Question:** does a neural network between the data and the search give equations that behave closer to the true function than searching the raw data?
 

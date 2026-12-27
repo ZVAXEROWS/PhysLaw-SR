@@ -164,3 +164,12 @@ def test_large_terms_that_nearly_cancel_are_not_simplified_away():
 def test_every_hard_law_matches_itself():
     for law in HARD_LAWS.values():
         assert is_recovered(law.expr, law, make_data(law, np.random.default_rng(0)).test)
+
+
+def test_wrong_constants_keep_the_structure_but_a_wrong_sign_does_not():
+    law = DEV_LAWS["exponential"]
+    test = make_data(law, np.random.default_rng(0)).test
+    assert recovery.same_structure(scaled_exp(7.0, -0.2), law, test)
+    assert not is_recovered(scaled_exp(7.0, -0.2), law, test)
+    assert not recovery.same_structure(scaled_exp(7.0, 0.2), law, test)
+    assert not recovery.same_structure(DEV_LAWS["polynomial"].expr, law, test)

@@ -4,11 +4,34 @@ Status: approved, for one input variable. Items marked **[call]** were proposed 
 
 ## 1. Intent
 
-PhysLaw-SR finds readable laws in numerical data. Several genetic programming populations run in parallel, each seeded around one hypothesis: exponential, power law, logarithmic, polynomial, logistic.
+PhysLaw-SR looks for readable laws in numerical data.
 
-**Question to answer:** does LLM reasoning allocate compute between hypotheses better than a formula does? **[call]** This comes first; beating PySR and LLM-SR comes second.
+**Research question:** can what a neural network learns from data, above all mathematical properties such as its first and second derivatives, help to discover a readable physical law?
+
+This was the reason to start the project. For a long time the documents spoke only about the second question below, because that was the part being built.
+
+Everything shares one pipeline. Extra information can enter at three places:
+
+```
+data → [1. learn a smooth function] → [2. measure its properties] → [3. split the budget] → search → judge
+          network, spline                f', f'', symmetry            scores, rule, LLM
+```
+
+| Strand | Question | Where |
+|---|---|---|
+| Learned functions | Does a network between data and search help? How should it be trained? | [Network experiment](network-experiment-plan.md), [second derivatives](second-order-plan.md) (B1, B2 smoothness) |
+| Mathematical properties | Do derivatives and symmetry tell which law it is? | [Phase 2](phase-2-plan.md), [second derivatives](second-order-plan.md) (B2 symmetry) |
+| Allocation | Does LLM reasoning allocate compute between hypotheses better than a formula does? | Phases 3 and 4, sections 2 to 4 below |
+
+What was tested and what was not is in the [roadmap](research/experimental-roadmap.md).
+
+**The same search underneath:** several genetic programming populations run in parallel, each seeded around one hypothesis: exponential, power law, logarithmic, polynomial, logistic.
+
+**Two answers for every result:** how close the values are, and whether it is the true law. See [evaluation](evaluation.md).
 
 **Goals**
+- For each strand, an experiment with a control that can prove the idea useful *or* useless.
+- One idea is never closed because a different one failed.
 - A working six-layer system.
 - An ablation that can prove the LLM allocator useful *or* useless.
 - A fair comparison with PySR and LLM-SR.
@@ -95,7 +118,7 @@ All arms share the same total evaluation budget, tasks, seeds and initial popula
 - Write and freeze the advice rule before any LLM run. Example: favor the family whose transformed data is closest to a straight line. **[call]**
 - Shuffled reuses Combined's `τ`, `ε` and `β`. Tuning it separately would push `β` to 0 and turn it into Softmax.
 - Tune `τ`, `ε` and `β` on development tasks only, with equal effort for every arm except Shuffled. A badly tuned Softmax would hand Combined a false win.
-- Main metric: recovery rate, meaning symbolic equivalence after simplification, with a tolerance on constants.
+- Main metric (as run in phase 4): recovery rate, meaning symbolic equivalence after simplification, with a tolerance on constants.
 - Other metrics: evaluations to recovery, test error, extrapolation error, complexity.
 
 **Main claim holds only if** Combined beats Softmax, Shuffled and Rule advice on recovery rate.

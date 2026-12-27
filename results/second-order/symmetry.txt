@@ -1,0 +1,15 @@
+share right             cut    all    plain  shifted       0    0.03     0.1
+spline values         0.018    78%     100%       0%     78%     78%     78%
+spline affine         0.066    94%      92%     100%     94%     94%     94%
+spline bend           0.118    98%      98%      97%    100%     98%     96%
+network values        0.018    78%     100%       0%     78%     78%     78%
+network affine        0.066    94%      92%     100%     94%     94%     94%
+network bend          0.118    94%      97%      86%    100%     98%     85%
+
+VERDICTS, share of right answers, two comparisons at 97.5%
+network: network bend - network values = +0.165 (97.5% interval +0.144 to +0.183): better; with laws resampled -0.011 to +0.374
+network: network bend - network affine = +0.004 (97.5% interval -0.019 to +0.024): inconclusive; with laws resampled -0.093 to +0.169
+
+for information, 95%
+spline: spline bend - spline affine = +0.041 (95% interval +0.026 to +0.056): better; with laws resampled -0.033 to +0.167
+affine: network affine - spline affine = +0.000 (95% interval +0.000 to +0.000): inconclusive; with laws resampled +0.000 to +0.000
