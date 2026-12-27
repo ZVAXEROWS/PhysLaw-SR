@@ -96,7 +96,7 @@ def test_populations_share_the_penalty_schedule():
     assert 0.9 <= p.populations[0].progress <= 0.9 + 5 * 210 / 10_000
 
 
-def test_default_portfolio_is_unchanged():
+def test_default_portfolio_is_unchanged(same_rounding):
     p = run()
     text = repr([(t, to_text(i.expr)) for t, i in p.history]) + repr(p.log)
     assert hashlib.sha256(text.encode()).hexdigest()[:16] == "aec8e275d1512d2c"
@@ -122,7 +122,7 @@ def advised(fitness, advice):
     return weights(np.zeros(5), 0.2, 1.0, 2.0, advice)
 
 
-def test_own_operator_portfolio_without_advice_is_unchanged():
+def test_own_operator_portfolio_without_advice_is_unchanged(same_rounding):
     p = run(own_operators=True)
     text = repr([(t, to_text(i.expr)) for t, i in p.history]) + repr(p.log)
     assert hashlib.sha256(text.encode()).hexdigest()[:16] == "8cfb33768f1fe26f"
