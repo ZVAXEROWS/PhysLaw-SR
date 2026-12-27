@@ -1,0 +1,31 @@
+pipeline original, noise 0.01: 50 runs
+                 close    rough     poor  invalid
+  recovered          8        0        0        0
+  different          8       32        2        0
+  the law: 16.0%   close everywhere: 32.0%   close inside the data: 80.0%
+  close but not recovered: 16.0%   median NRMSE 0.0243
+
+pipeline original, noise 0.0: 50 runs
+                 close    rough     poor  invalid
+  exact             29        0        0        0
+  different         15        4        2        0
+  the law: 58.0%   close everywhere: 88.0%   close inside the data: 98.0%
+  close but not recovered: 30.0%   median NRMSE 6.61e-12
+
+pipeline network, noise 0.0: 50 runs
+                 close    rough     poor  invalid
+  exact              3        0        0        0
+  recovered         22        0        0        0
+  different         15        8        2        0
+  the law: 50.0%   close everywhere: 80.0%   close inside the data: 92.0%
+  close but not recovered: 30.0%   median NRMSE 0.000148
+
+pipeline network, noise 0.01: 50 runs
+                 close    rough     poor  invalid
+  recovered          7        0        0        0
+  structure          1        0        0        0
+  different          8       32        2        0
+  the law: 14.0%   close everywhere: 32.0%   close inside the data: 82.0%
+  close but not recovered: 18.0%   median NRMSE 0.0223
+
+judged differently than in the log: 1 of 200 (rounded constants, or other test points)

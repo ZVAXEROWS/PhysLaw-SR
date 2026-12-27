@@ -56,6 +56,26 @@ def is_recovered(e: Node, law: Law, test: Split) -> bool:
         raise Undecided(f"{type(err).__name__}: {err}") from err
 
 
+def same_structure(e: Node, law: Law, test: Split) -> bool:
+    """The same formula when every constant may have another size, but not another sign.
+
+    A whole exponent up to 6 belongs to the structure, any other exponent is a constant. This says
+    nothing about how close the values are. Raises Undecided like is_recovered.
+    """
+    points = test.x
+    values = evaluate(e, points)
+    if not np.isfinite(values).all():
+        return False
+    scale = float(np.var(values)) if np.ptp(values) > 0 else 1.0
+    try:
+        with _time_limit(TIME_LIMIT_S):
+            return _matches(e, law, points, scale, math.inf)
+    except _TimeUp:
+        raise Undecided(f"no answer in {TIME_LIMIT_S} s") from None
+    except Exception as err:
+        raise Undecided(f"{type(err).__name__}: {err}") from err
+
+
 @contextmanager
 def _time_limit(seconds: float) -> Iterator[None]:
     def stop(*_):
@@ -70,13 +90,15 @@ def _time_limit(seconds: float) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
-def _matches(e: Node, law: Law, points: np.ndarray, scale: float) -> bool:
+def _matches(
+    e: Node, law: Law, points: np.ndarray, scale: float, rtol: float = CONSTANT_RTOL
+) -> bool:
     x = sp.Symbol("x", real=True, positive=True if points.min() > 0 else None)
     found, target = (_clean(_to_sympy(i, x), x, points) for i in (e, law.expr))
     values = evaluate(e, points)
     for form, undo in ((_normal, lambda v: v), (_normal_reciprocal, lambda v: 1 / v)):
         normal = form(found, x, points)
-        if _same(normal, form(target, x, points)):
+        if _same(normal, form(target, x, points), rtol):
             # Simplifying can cancel large, nearly equal terms and change the function.
             with np.errstate(all="ignore"):
                 drift = nmse(undo(_values(normal, x, points)), values, scale)
@@ -183,6 +205,10 @@ def _values(e: sp.Expr, x: sp.Symbol, points: np.ndarray) -> np.ndarray:
 def _close(a: sp.Expr, b: sp.Expr, rtol: float) -> bool:
     if not (a.is_real and b.is_real and a.is_finite and b.is_finite):
         return False
+    if math.isinf(rtol):
+        if a.is_Integer and b.is_Integer:  # whole exponents
+            return a == b
+        return a.is_Integer == b.is_Integer and float(a) * float(b) > 0
     return math.isclose(float(a), float(b), rel_tol=rtol)
 
 

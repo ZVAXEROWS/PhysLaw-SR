@@ -1,0 +1,6 @@
+Adam's learning rate, mean log10 normalized error of f after 1 s (lower is better)
+10 development laws, seeds 6400-6403, noise 0 and 0.01
+0.003 {0.0: -2.729, 0.01: -2.191} mean -2.46
+0.01 {0.0: -2.813, 0.01: -2.192} mean -2.502
+0.03 {0.0: -2.741, 0.01: -2.154} mean -2.448
+0.1 {0.0: -2.609, 0.01: -2.124} mean -2.367

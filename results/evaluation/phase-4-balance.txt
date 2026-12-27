@@ -1,0 +1,97 @@
+split uniform, noise 0.0: 160 runs
+                 close    rough     poor  invalid
+  exact             52        0        0        0
+  recovered         28        0        0        0
+  different         32       30       17        1
+  the law: 50.0%   close everywhere: 70.0%   close inside the data: 86.2%
+  close but not recovered: 20.0%   median NRMSE 0.000108
+
+split uniform, noise 0.01: 160 runs
+                 close    rough     poor  invalid
+  recovered         18        0        0        0
+  structure          3        2        0        0
+  different         26       75       34        2
+  the law: 11.2%   close everywhere: 29.4%   close inside the data: 68.1%
+  close but not recovered: 18.1%   median NRMSE 0.0407
+
+split exponential, noise 0.0: 160 runs
+                 close    rough     poor  invalid
+  exact             43        0        0        0
+  recovered         22        0        0        0
+  different         36       48       11        0
+  the law: 40.6%   close everywhere: 63.1%   close inside the data: 93.1%
+  close but not recovered: 22.5%   median NRMSE 0.00241
+
+split exponential, noise 0.01: 160 runs
+                 close    rough     poor  invalid
+  recovered         30        0        0        0
+  structure          3        0        0        0
+  different         19       80       28        0
+  the law: 18.8%   close everywhere: 32.5%   close inside the data: 71.2%
+  close but not recovered: 13.8%   median NRMSE 0.0312
+
+split power, noise 0.0: 160 runs
+                 close    rough     poor  invalid
+  exact             50        0        0        0
+  recovered         27        0        0        0
+  different         52       24        7        0
+  the law: 48.1%   close everywhere: 80.6%   close inside the data: 95.6%
+  close but not recovered: 32.5%   median NRMSE 0.000109
+
+split power, noise 0.01: 160 runs
+                 close    rough     poor  invalid
+  recovered         32        0        0        0
+  structure          2        0        0        0
+  different         29       72       23        2
+  the law: 20.0%   close everywhere: 39.4%   close inside the data: 81.2%
+  close but not recovered: 19.4%   median NRMSE 0.0225
+
+split logarithmic, noise 0.0: 160 runs
+                 close    rough     poor  invalid
+  exact             43        0        0        0
+  recovered         18        0        0        0
+  different         40       39       19        1
+  the law: 38.1%   close everywhere: 63.1%   close inside the data: 84.4%
+  close but not recovered: 25.0%   median NRMSE 0.00219
+
+split logarithmic, noise 0.01: 160 runs
+                 close    rough     poor  invalid
+  recovered         22        0        0        0
+  structure          2        0        0        0
+  different         28       77       31        0
+  the law: 13.8%   close everywhere: 32.5%   close inside the data: 69.4%
+  close but not recovered: 18.8%   median NRMSE 0.0354
+
+split polynomial, noise 0.0: 160 runs
+                 close    rough     poor  invalid
+  exact             46        0        0        0
+  recovered         24        0        0        0
+  different         37       36       17        0
+  the law: 43.8%   close everywhere: 66.9%   close inside the data: 90.0%
+  close but not recovered: 23.1%   median NRMSE 0.00116
+
+split polynomial, noise 0.01: 160 runs
+                 close    rough     poor  invalid
+  recovered         31        0        0        0
+  structure          2        0        0        0
+  different         27       83       17        0
+  the law: 19.4%   close everywhere: 37.5%   close inside the data: 68.1%
+  close but not recovered: 18.1%   median NRMSE 0.0289
+
+split logistic, noise 0.0: 160 runs
+                 close    rough     poor  invalid
+  exact             50        0        0        0
+  recovered         21        0        0        0
+  different         46       32       11        0
+  the law: 44.4%   close everywhere: 73.1%   close inside the data: 98.8%
+  close but not recovered: 28.7%   median NRMSE 0.000605
+
+split logistic, noise 0.01: 160 runs
+                 close    rough     poor  invalid
+  recovered         23        0        0        0
+  structure          1        1        0        0
+  different         19       85       31        0
+  the law: 14.4%   close everywhere: 26.9%   close inside the data: 71.9%
+  close but not recovered: 12.5%   median NRMSE 0.04
+
+judged differently than in the log: 3 of 1920 (rounded constants, or other test points)
