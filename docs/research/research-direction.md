@@ -1,5 +1,7 @@
 # Research direction
 
+**Outcome:** D1 was [tested](../true-derivatives-plan.md#result) and not supported: even true derivatives gave no clear gain in laws found. By the rule fixed in advance the study stops here. The text below is the plan as it was written before the test.
+
 ## Which direction
 
 | Direction | Literature | Our evidence | Verdict |

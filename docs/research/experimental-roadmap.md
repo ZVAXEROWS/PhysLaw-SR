@@ -13,7 +13,8 @@ What was tested, what was not, and what should come next. Reasons are in the [re
 | B2. The same, for the search | Yes | Yes | Inconclusive, no sign of a gain: raw 68, network with f'' penalty 55, spline 57 of 400 laws |
 | B2. Symmetry from f'' | Yes | Yes | Better than raw values, no better than values without a constant and a line |
 | B2. f' and f'' as fingerprint | Yes | Twice | No gain |
-| Matching derivatives in the fitness | **No** | **No** | – |
+| **True** derivatives in the fitness | Yes | Yes | No clear gain in laws found: 82 and 71 against 60 of 400 |
+| **Estimated** derivatives in the fitness | **No** | **No** | Stopped by the rule below |
 | Second derivatives between two inputs | **No** | **No** | Needs several inputs |
 | **Added later** | | | |
 | Favor the right hypothesis, when it is given | Yes | Yes | Large gain: 61% against 31% |
@@ -23,7 +24,9 @@ What was tested, what was not, and what should come next. Reasons are in the [re
 
 Details: [all results](../results.md), [second derivatives](../second-order-plan.md).
 
-## Next experiments, in order
+## The plan, in order
+
+**Status: experiment 1 [ran](../true-derivatives-plan.md#result) and did not show a clear gain. By the stop rule, 2 to 5 are not run.** The table stays as it was planned.
 
 Times assume this computer with 8 processes, 100,000 evaluations per search, and 20 seconds per search on one core. That is the measured 13 seconds plus half for the derivatives, which is a guess until it is timed. Nothing here costs money.
 
@@ -56,5 +59,5 @@ Times assume this computer with 8 processes, 100,000 evaluations per search, and
 | Goal | Needed |
 |---|---|
 | Now | Not publishable: no new method, and the comparisons use ten own laws and no outside baseline |
-| Workshop | Experiments 1 to 4, and a clear answer to "prior, weighting or guidance?", positive or negative |
+| Workshop | A new question. The plan was experiments 1 to 4 and a clear answer to "prior, weighting or guidance?", positive or negative. It stopped after 1 |
 | Conference or journal | The same on a public benchmark such as SRBench, with several inputs, other search programs, real data, and an explanation in theory of when derivatives help |

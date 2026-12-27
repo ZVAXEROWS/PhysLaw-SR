@@ -112,6 +112,6 @@ One fresh review: no critical finding, 4 important, 6 minor, all fixed. The impo
 
 ## Not included
 
-- **Derivative matching:** a separate later experiment.
+- **Derivative matching:** a separate later experiment, [done with true derivatives](true-derivatives-plan.md#result).
 - **A smoothing control.** Experiment A also ran a plain smoothing curve, which beat the network (42 of 75). If the network wins here, that control is needed before saying that the *network* helped, not smoothing in general.
 - **The ten test laws.** They need `--final` and a separate decision.

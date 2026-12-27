@@ -6,7 +6,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from physlaw.expr import Node, get_constants, set_constants
-from physlaw.fitness import Counter, nmse, y_scale
+from physlaw.fitness import Counter, nmse, target_values, y_scale
 from physlaw.tasks import Split
 
 RESIDUAL_LIMIT = 1e6
@@ -25,7 +25,7 @@ def fit_constants(
     """Best expression seen and its train NMSE. Raises BudgetExhausted if the budget ends."""
     scale = y_scale(train)
     start = get_constants(e)
-    first = counter.predict(e, train.x)
+    first = target_values(e, train, counter)
     best_err, best = nmse(first, train.y, scale), start
     if len(start) == 0 or not math.isfinite(best_err):
         return e, best_err
@@ -40,7 +40,7 @@ def fit_constants(
         else:
             if used >= max_evals:
                 raise _FitLimit
-            pred = counter.predict(set_constants(e, c), train.x)
+            pred = target_values(set_constants(e, c), train, counter)
             used += 1
         err = nmse(pred, train.y, scale)
         if err < best_err:
