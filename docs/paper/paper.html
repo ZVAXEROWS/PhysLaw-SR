@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Do Networks, Derivatives and Budget Rules Help Symbolic Regression? A Controlled Study with Mostly Negative Results</title>
-<meta name="author" content="ZVAXEROWS">
+<meta name="author" content="Ahmed Mohamed Khalaf">
 <style>
 @page { size: A4; margin: 22mm 22mm 20mm; @bottom-center { content: counter(page); font: 9pt "Liberation Serif", serif; } }
 html { font: 10.2pt/1.36 "Liberation Serif", "Noto Serif", serif; color: #111; }
@@ -32,7 +32,7 @@ code { font: 8.6pt "Liberation Mono", monospace; hyphens: none; }
 </style></head><body>
 
 <h1>Do Networks, Derivatives and Budget Rules Help Symbolic Regression? A Controlled Study with Mostly Negative Results</h1>
-<p class="by">ZVAXEROWS<br><small>Independent personal project · github.com/ZVAXEROWS/PhysLaw-SR<br>Not peer reviewed</small></p>
+<p class="by">Ahmed Mohamed Khalaf<br><small><a href="mailto:ahmedmk2610@outlook.com">ahmedmk2610@outlook.com</a><br>Independent personal project · <a href="https://github.com/ZVAXEROWS/PhysLaw-SR">github.com/ZVAXEROWS/PhysLaw-SR</a><br>Not peer reviewed</small></p>
 
 <div class="abstract"><b>Abstract</b>
 Symbolic regression searches for a readable formula that explains data. Two kinds of help are often proposed: a neural network that learns the data first, whose smooth output and derivatives then guide the search, and a smarter division of compute between competing hypotheses. We test both on laws with one input variable, with one genetic programming system, equal evaluation budgets, and pass rules and seeds written down before each run. Searching the output of a network or a smoothing spline instead of the noisy points gave no gain in the number of laws found. Second-order training brought a small network about 1,300 times closer to the truth than Adam on clean data, but the advantage was gone at 1% noise. A penalty on the second derivative did not improve an early-stopped network. Even the <i>exact</i> first and second derivatives, added to the fitness, gave no clear gain: +5.5 percentage points, 97.5% interval −0.5 to +11.3. For the budget, giving most of it to the right hypothesis raised the share of laws found from 31% to 61%, but following the validation scores gained only 2.5 points and a fixed rule added nothing. We also find that 65% of the runs counted as failures in our largest test are within 1% normalized error of the law inside the range of the data. None of the methods tested is new. The contribution is the set of controlled comparisons, including the negative ones.
